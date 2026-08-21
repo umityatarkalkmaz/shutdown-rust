@@ -10,7 +10,7 @@
 //! The impure half ([`ShutdownBackend`]) runs it. Tests substitute a recorder
 //! for the real implementation, so no test ever shuts down a machine.
 
-use chrono::{DateTime, Local};
+use chrono::{DateTime, FixedOffset, TimeZone};
 
 use crate::schedule::Delay;
 
@@ -67,8 +67,11 @@ impl Platform {
 pub struct Plan {
     /// Program name first, so a log line records the whole command.
     pub argv: Vec<String>,
-    pub requested_at: DateTime<Local>,
-    pub effective_at: DateTime<Local>,
+    /// Instants rather than zoned times: both are fixed points, and pinning
+    /// the offset keeps [`Plan`] comparable in a test without dragging the
+    /// caller's zone into the type.
+    pub requested_at: DateTime<FixedOffset>,
+    pub effective_at: DateTime<FixedOffset>,
 }
 
 /// Builds the scheduling command for `platform`.
@@ -79,7 +82,11 @@ pub struct Plan {
 /// (`-h HH:MM` names an absolute minute). Neither ever rounds down; rounding
 /// down can put the deadline in the past, which is how the original turns a
 /// thirty-second timer into a twenty-four-hour one.
-pub fn plan_schedule(_platform: Platform, _delay: Delay, _now: DateTime<Local>) -> Plan {
+///
+/// The zone comes in with `now` and is used, not assumed: macOS names an
+/// absolute wall-clock minute, so a DST transition falling between now and the
+/// deadline changes which `HH:MM` is correct.
+pub fn plan_schedule<Tz: TimeZone>(_platform: Platform, _delay: Delay, _now: DateTime<Tz>) -> Plan {
     unimplemented!()
 }
 

@@ -4,7 +4,7 @@
 //! machine running the tests is almost never in a time zone that is mid
 //! transition.
 
-use chrono::{DateTime, Local, NaiveTime};
+use chrono::{DateTime, NaiveTime, TimeZone};
 
 /// Longest delay the application will schedule, carried over unchanged from
 /// the Python original's `MAX_SHUTDOWN_SECONDS`.
@@ -64,9 +64,15 @@ pub fn resolve_duration(_hours: u32, _minutes: u32, _seconds: u32) -> Result<Del
 /// original. An ambiguous local time (the hour that repeats when clocks go
 /// back) resolves to the earlier of its two instants. A nonexistent one is a
 /// [`RequestError::NonexistentLocalTime`].
-pub fn resolve_specific_time(
+///
+/// Generic over the time zone rather than hard-wired to `Local`, because
+/// nothing else makes the two rules above testable: the machine running the
+/// tests is not sitting in a DST transition, and moving it into one would mean
+/// mutating `TZ`, which is `unsafe` in this edition and racy across the test
+/// threads besides. A zone passed in as an argument is neither.
+pub fn resolve_specific_time<Tz: TimeZone>(
     _target: NaiveTime,
-    _now: DateTime<Local>,
+    _now: DateTime<Tz>,
 ) -> Result<Delay, RequestError> {
     unimplemented!()
 }

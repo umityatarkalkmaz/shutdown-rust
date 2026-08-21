@@ -43,6 +43,11 @@ log = "0.4.33"
 thiserror = "2.0.20"
 
 [dev-dependencies]
+# Real zones with real DST rules, so the ambiguous-hour and nonexistent-hour
+# cases are exercised against Europe/Istanbul-style transitions instead of
+# being asserted in prose. Only the tests need it.
+chrono-tz = "0.10.4"
+
 # Drives the UI through the accesskit tree, so the state machine -- armed,
 # firing, the cancel button's enabled state -- is testable without a display
 # and without rendering a single pixel.
