@@ -1,0 +1,287 @@
+[
+  {
+    "name": "cancel_shutdown_Windows_fake_exit0",
+    "why": "observe cancel_shutdown when fake exits 0",
+    "input": {
+      "os_type": "Windows",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": [
+        "/a"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown cancelled (Windows)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Windows_fake_nonzero_exit",
+    "why": "observe cancel_shutdown when fake exits non-zero",
+    "input": {
+      "os_type": "Windows",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": [
+        "/a"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Cancel shutdown command failed: Command '['shutdown', '/a']' returned non-zero exit status 7."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Windows_fake_absent",
+    "why": "observe cancel_shutdown when shutdown/killall binary absent from PATH",
+    "input": {
+      "os_type": "Windows",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Shutdown/killall command not found on this system."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Linux_fake_exit0",
+    "why": "observe cancel_shutdown when fake exits 0",
+    "input": {
+      "os_type": "Linux",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": [
+        "-c"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown cancelled (Linux)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Linux_fake_nonzero_exit",
+    "why": "observe cancel_shutdown when fake exits non-zero",
+    "input": {
+      "os_type": "Linux",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": [
+        "-c"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Cancel shutdown command failed: Command '['shutdown', '-c']' returned non-zero exit status 7."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Linux_fake_absent",
+    "why": "observe cancel_shutdown when shutdown/killall binary absent from PATH",
+    "input": {
+      "os_type": "Linux",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Shutdown/killall command not found on this system."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Darwin_fake_exit0",
+    "why": "observe cancel_shutdown when fake exits 0",
+    "input": {
+      "os_type": "Darwin",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": [
+        "shutdown"
+      ],
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown cancelled (macOS)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Darwin_fake_nonzero_exit",
+    "why": "observe cancel_shutdown when fake exits non-zero",
+    "input": {
+      "os_type": "Darwin",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": [
+        "shutdown"
+      ],
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "No active shutdown process found to cancel (macOS)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Darwin_fake_absent",
+    "why": "observe cancel_shutdown when shutdown/killall binary absent from PATH",
+    "input": {
+      "os_type": "Darwin",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Shutdown/killall command not found on this system."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Plan9_fake_exit0",
+    "why": "observe cancel_shutdown when fake exits 0",
+    "input": {
+      "os_type": "Plan9",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Plan9_fake_nonzero_exit",
+    "why": "observe cancel_shutdown when fake exits non-zero",
+    "input": {
+      "os_type": "Plan9",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [],
+      "exception": null
+    }
+  },
+  {
+    "name": "cancel_shutdown_Plan9_fake_absent",
+    "why": "observe cancel_shutdown when shutdown/killall binary absent from PATH",
+    "input": {
+      "os_type": "Plan9",
+      "method": "cancel_shutdown",
+      "args": [],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [],
+      "exception": null
+    }
+  }
+]

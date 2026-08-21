@@ -1,0 +1,68 @@
+[
+  {
+    "name": "macos_hhmm_seconds_0_same_minute",
+    "why": "seconds=0 means dt_target == dt_now, so HH:MM must equal the current wall-clock minute (unless the call itself straddles a minute boundary, which is why before/after are both recorded).",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        0
+      ]
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:06:10.341617",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:06:10.343391",
+      "return_value": true,
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:06"
+      ],
+      "hh_mm_arg_from_argv": "18:06"
+    }
+  },
+  {
+    "name": "macos_hhmm_seconds_crosses_minute_boundary",
+    "why": "seconds chosen at runtime as (60 - current_second) + 5 = 55 to push dt_target into the next wall-clock minute relative to dt_before.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        55
+      ]
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:06:10.343486",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:06:10.344899",
+      "return_value": true,
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:07"
+      ],
+      "hh_mm_arg_from_argv": "18:07"
+    }
+  },
+  {
+    "name": "macos_hhmm_seconds_3600_one_hour_later",
+    "why": "seconds=3600 (1 hour) as a large, clearly-different-HH:MM case.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        3600
+      ]
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:06:10.344983",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:06:10.346337",
+      "return_value": true,
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "19:06"
+      ],
+      "hh_mm_arg_from_argv": "19:06"
+    }
+  }
+]

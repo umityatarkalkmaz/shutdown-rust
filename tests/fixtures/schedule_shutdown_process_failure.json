@@ -1,0 +1,223 @@
+[
+  {
+    "name": "schedule_shutdown_Windows_fake_nonzero_exit",
+    "why": "observe behaviour when fake shutdown exits non-zero (CalledProcessError path)",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "30"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "OS schedule command failed: Command '['shutdown', '/s', '/t', '30']' returned non-zero exit status 7."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_fake_nonzero_exit",
+    "why": "observe behaviour when fake shutdown exits non-zero (CalledProcessError path)",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+1"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "OS schedule command failed: Command '['shutdown', '-h', '+1']' returned non-zero exit status 7."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_fake_nonzero_exit",
+    "why": "observe behaviour when fake shutdown exits non-zero (CalledProcessError path) on os_type=Darwin. HH:MM embedded in the CalledProcessError message is clock-relative: derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.499352",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.500711",
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:11"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "OS schedule command failed: Command '['shutdown', '-h', '18:11']' returned non-zero exit status 7."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_fake_nonzero_exit",
+    "why": "observe behaviour when fake shutdown exits non-zero (CalledProcessError path)",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_fake_absent",
+    "why": "observe behaviour when shutdown binary is absent from PATH (FileNotFoundError path)",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Shutdown command not found on this system."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_fake_absent",
+    "why": "observe behaviour when shutdown binary is absent from PATH (FileNotFoundError path)",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Shutdown command not found on this system."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_fake_absent",
+    "why": "observe behaviour when shutdown binary is absent from PATH (FileNotFoundError path)",
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Shutdown command not found on this system."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_fake_absent",
+    "why": "observe behaviour when shutdown binary is absent from PATH (FileNotFoundError path)",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  }
+]

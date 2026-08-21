@@ -1,0 +1,317 @@
+[
+  {
+    "name": "trigger_immediate_shutdown_Windows_fake_exit0",
+    "why": "observe trigger_immediate_shutdown when fake exits 0",
+    "input": {
+      "os_type": "Windows",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "0"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Immediate shutdown triggered (Windows)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Windows_fake_nonzero_exit",
+    "why": "observe trigger_immediate_shutdown when fake exits non-zero",
+    "input": {
+      "os_type": "Windows",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "NOT_SET",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "0"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Immediate shutdown failed: Command '['shutdown', '/s', '/t', '0']' returned non-zero exit status 7."
+        }
+      ],
+      "exception": {
+        "type": "CalledProcessError",
+        "message": "Command '['shutdown', '/s', '/t', '0']' returned non-zero exit status 7."
+      }
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Windows_fake_absent",
+    "why": "observe trigger_immediate_shutdown when shutdown binary absent from PATH",
+    "input": {
+      "os_type": "Windows",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "NOT_SET",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Immediate shutdown failed: [Errno 2] No such file or directory: 'shutdown'"
+        }
+      ],
+      "exception": {
+        "type": "FileNotFoundError",
+        "message": "[Errno 2] No such file or directory: 'shutdown'"
+      }
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Linux_fake_exit0",
+    "why": "observe trigger_immediate_shutdown when fake exits 0",
+    "input": {
+      "os_type": "Linux",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "now"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Immediate shutdown triggered (Unix)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Linux_fake_nonzero_exit",
+    "why": "observe trigger_immediate_shutdown when fake exits non-zero",
+    "input": {
+      "os_type": "Linux",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "NOT_SET",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "now"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Immediate shutdown failed: Could not execute shutdown. Please run app with sudo."
+        }
+      ],
+      "exception": {
+        "type": "RuntimeError",
+        "message": "Could not execute shutdown. Please run app with sudo."
+      }
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Linux_fake_absent",
+    "why": "observe trigger_immediate_shutdown when shutdown binary absent from PATH",
+    "input": {
+      "os_type": "Linux",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "NOT_SET",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Immediate shutdown failed: [Errno 2] No such file or directory: 'shutdown'"
+        }
+      ],
+      "exception": {
+        "type": "FileNotFoundError",
+        "message": "[Errno 2] No such file or directory: 'shutdown'"
+      }
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Darwin_fake_exit0",
+    "why": "observe trigger_immediate_shutdown when fake exits 0",
+    "input": {
+      "os_type": "Darwin",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "now"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Immediate shutdown triggered (Unix)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Darwin_fake_nonzero_exit",
+    "why": "observe trigger_immediate_shutdown when fake exits non-zero",
+    "input": {
+      "os_type": "Darwin",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "NOT_SET",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "now"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Trying AppleScript fallback for macOS shutdown."
+        },
+        {
+          "level": "ERROR",
+          "message": "Immediate shutdown failed: [Errno 2] No such file or directory: 'osascript'"
+        }
+      ],
+      "exception": {
+        "type": "FileNotFoundError",
+        "message": "[Errno 2] No such file or directory: 'osascript'"
+      }
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Darwin_fake_absent",
+    "why": "observe trigger_immediate_shutdown when shutdown binary absent from PATH",
+    "input": {
+      "os_type": "Darwin",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "NOT_SET",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Immediate shutdown failed: [Errno 2] No such file or directory: 'shutdown'"
+        }
+      ],
+      "exception": {
+        "type": "FileNotFoundError",
+        "message": "[Errno 2] No such file or directory: 'shutdown'"
+      }
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Plan9_fake_exit0",
+    "why": "observe trigger_immediate_shutdown when fake exits 0",
+    "input": {
+      "os_type": "Plan9",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [],
+      "exception": null
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Plan9_fake_nonzero_exit",
+    "why": "observe trigger_immediate_shutdown when fake exits non-zero",
+    "input": {
+      "os_type": "Plan9",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": true,
+      "fake_exit": 7
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [],
+      "exception": null
+    }
+  },
+  {
+    "name": "trigger_immediate_shutdown_Plan9_fake_absent",
+    "why": "observe trigger_immediate_shutdown when shutdown binary absent from PATH",
+    "input": {
+      "os_type": "Plan9",
+      "method": "trigger_immediate_shutdown",
+      "args": [],
+      "fake_present": false,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": null,
+      "return_value_repr": "None",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [],
+      "exception": null
+    }
+  }
+]

@@ -1,0 +1,652 @@
+[
+  {
+    "name": "schedule_shutdown_Windows_invalid_-1",
+    "why": "observe validator rejection behaviour for seconds=-1 on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        -1
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be non-negative"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_invalid_86401",
+    "why": "observe validator rejection behaviour for seconds=86401 on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        86401
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must not exceed 86400 (24h)"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_invalid_abc",
+    "why": "observe validator rejection behaviour for seconds='abc' on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        "abc"
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be a number, got str"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_invalid_None",
+    "why": "observe validator rejection behaviour for seconds=None on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        null
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be a number, got NoneType"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_invalid_3_7",
+    "why": "observe validator rejection behaviour for seconds=3.7 on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        3.7
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "3"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 3 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_invalid_True",
+    "why": "observe validator rejection behaviour for seconds=True on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        true
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "1"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 1 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_invalid_-1",
+    "why": "observe validator rejection behaviour for seconds=-1 on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        -1
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be non-negative"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_invalid_86401",
+    "why": "observe validator rejection behaviour for seconds=86401 on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        86401
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must not exceed 86400 (24h)"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_invalid_abc",
+    "why": "observe validator rejection behaviour for seconds='abc' on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        "abc"
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be a number, got str"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_invalid_None",
+    "why": "observe validator rejection behaviour for seconds=None on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        null
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be a number, got NoneType"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_invalid_3_7",
+    "why": "observe validator rejection behaviour for seconds=3.7 on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        3.7
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+1"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument +1 (3 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_invalid_True",
+    "why": "observe validator rejection behaviour for seconds=True on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        true
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+1"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument +1 (1 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_invalid_-1",
+    "why": "observe validator rejection behaviour for seconds=-1 on os_type=Darwin",
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        -1
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be non-negative"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_invalid_86401",
+    "why": "observe validator rejection behaviour for seconds=86401 on os_type=Darwin",
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        86401
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must not exceed 86400 (24h)"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_invalid_abc",
+    "why": "observe validator rejection behaviour for seconds='abc' on os_type=Darwin",
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        "abc"
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be a number, got str"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_invalid_None",
+    "why": "observe validator rejection behaviour for seconds=None on os_type=Darwin",
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        null
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be a number, got NoneType"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_invalid_3_7",
+    "why": "observe validator rejection behaviour for seconds=3.7 on os_type=Darwin -- validator actually ACCEPTS this value (see surprise #1 in README), so it schedules and produces a clock-relative HH:MM; derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        3.7
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.496085",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.497388",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:11"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 18:11 (3 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_invalid_True",
+    "why": "observe validator rejection behaviour for seconds=True on os_type=Darwin -- validator actually ACCEPTS this value (see surprise #1 in README), so it schedules and produces a clock-relative HH:MM; derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        true
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.497763",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.498988",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:11"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 18:11 (1 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_invalid_-1",
+    "why": "observe validator rejection behaviour for seconds=-1 on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        -1
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be non-negative"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_invalid_86401",
+    "why": "observe validator rejection behaviour for seconds=86401 on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        86401
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must not exceed 86400 (24h)"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_invalid_abc",
+    "why": "observe validator rejection behaviour for seconds='abc' on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        "abc"
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be a number, got str"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_invalid_None",
+    "why": "observe validator rejection behaviour for seconds=None on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        null
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "ERROR",
+          "message": "Input validation failed: seconds must be a number, got NoneType"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_invalid_3_7",
+    "why": "observe validator rejection behaviour for seconds=3.7 on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        3.7
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_invalid_True",
+    "why": "observe validator rejection behaviour for seconds=True on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        true
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  }
+]

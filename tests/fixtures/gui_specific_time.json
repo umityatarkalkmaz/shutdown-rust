@@ -1,0 +1,127 @@
+[
+  {
+    "name": "gui_specific_time_target_1min_after_now",
+    "why": "target = now's hour, (now's minute + 1) % 60 -- deliberately close to now to exercise the 'target later today' branch (secs_target > secs_now) using the real QTime clock.",
+    "nondeterministic": true,
+    "input": {
+      "target_time_h_m_s": [
+        18,
+        8,
+        0
+      ]
+    },
+    "observed": {
+      "datetime_now_before_isoformat": "2026-08-21T18:07:10.975244",
+      "qtime_now_str": "18:07:10.975",
+      "qtime_now_msecsSinceStartOfDay": 65230975,
+      "secs_now": 65230,
+      "secs_target": 65280,
+      "total_seconds": 50,
+      "h_display": 0,
+      "m_display": 0,
+      "s_display": 50,
+      "display_text_HH_MM_SS": "00:00:50",
+      "datetime_now_after_isoformat": "2026-08-21T18:07:10.975293"
+    }
+  },
+  {
+    "name": "gui_specific_time_target_1hour_before_now_wraps_to_tomorrow",
+    "why": "target = (now's hour - 1) % 24, same minute/second as now -- target is in the past, so the 'assume tomorrow' branch executes: total_seconds = (24*3600 - secs_now) + secs_target.",
+    "nondeterministic": true,
+    "input": {
+      "target_time_h_m_s": [
+        17,
+        7,
+        10
+      ]
+    },
+    "observed": {
+      "datetime_now_before_isoformat": "2026-08-21T18:07:11.002883",
+      "qtime_now_str": "18:07:11.003",
+      "qtime_now_msecsSinceStartOfDay": 65231003,
+      "secs_now": 65231,
+      "secs_target": 61630,
+      "total_seconds": 82799,
+      "h_display": 22,
+      "m_display": 59,
+      "s_display": 59,
+      "display_text_HH_MM_SS": "22:59:59",
+      "datetime_now_after_isoformat": "2026-08-21T18:07:11.002923"
+    }
+  },
+  {
+    "name": "gui_specific_time_target_equals_now_exact_second",
+    "why": "target time constructed to equal 'now' to the second. Since the condition is strictly secs_target > secs_now, equality takes the else branch (assume tomorrow), giving total_seconds == 24*3600 (a full day), not 0.",
+    "nondeterministic": true,
+    "input": {
+      "target_time_h_m_s": [
+        18,
+        7,
+        11
+      ]
+    },
+    "observed": {
+      "datetime_now_before_isoformat": "2026-08-21T18:07:11.002957",
+      "qtime_now_str": "18:07:11.003",
+      "qtime_now_msecsSinceStartOfDay": 65231003,
+      "secs_now": 65231,
+      "secs_target": 65231,
+      "total_seconds": 86400,
+      "h_display": 24,
+      "m_display": 0,
+      "s_display": 0,
+      "display_text_HH_MM_SS": "24:00:00",
+      "datetime_now_after_isoformat": "2026-08-21T18:07:11.002968"
+    }
+  },
+  {
+    "name": "gui_specific_time_target_midnight_00_00_00",
+    "why": "target = 00:00:00, a fixed edge value for secs_target regardless of current time.",
+    "nondeterministic": true,
+    "input": {
+      "target_time_h_m_s": [
+        0,
+        0,
+        0
+      ]
+    },
+    "observed": {
+      "datetime_now_before_isoformat": "2026-08-21T18:07:11.002979",
+      "qtime_now_str": "18:07:11.003",
+      "qtime_now_msecsSinceStartOfDay": 65231003,
+      "secs_now": 65231,
+      "secs_target": 0,
+      "total_seconds": 21169,
+      "h_display": 5,
+      "m_display": 52,
+      "s_display": 49,
+      "display_text_HH_MM_SS": "05:52:49",
+      "datetime_now_after_isoformat": "2026-08-21T18:07:11.002990"
+    }
+  },
+  {
+    "name": "gui_specific_time_target_23_59_00",
+    "why": "target = 23:59:00, a fixed near-end-of-day value for secs_target.",
+    "nondeterministic": true,
+    "input": {
+      "target_time_h_m_s": [
+        23,
+        59,
+        0
+      ]
+    },
+    "observed": {
+      "datetime_now_before_isoformat": "2026-08-21T18:07:11.003000",
+      "qtime_now_str": "18:07:11.003",
+      "qtime_now_msecsSinceStartOfDay": 65231003,
+      "secs_now": 65231,
+      "secs_target": 86340,
+      "total_seconds": 21109,
+      "h_display": 5,
+      "m_display": 51,
+      "s_display": 49,
+      "display_text_HH_MM_SS": "05:51:49",
+      "datetime_now_after_isoformat": "2026-08-21T18:07:11.003010"
+    }
+  }
+]

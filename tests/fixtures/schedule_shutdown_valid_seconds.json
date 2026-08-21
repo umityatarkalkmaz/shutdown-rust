@@ -1,0 +1,938 @@
+[
+  {
+    "name": "schedule_shutdown_Windows_0s",
+    "why": "observe argv/return/log for schedule_shutdown(0) on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        0
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "0"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 0 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_1s",
+    "why": "observe argv/return/log for schedule_shutdown(1) on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        1
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "1"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 1 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_30s",
+    "why": "observe argv/return/log for schedule_shutdown(30) on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "30"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 30 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_59s",
+    "why": "observe argv/return/log for schedule_shutdown(59) on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        59
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "59"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 59 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_60s",
+    "why": "observe argv/return/log for schedule_shutdown(60) on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        60
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "60"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 60 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_61s",
+    "why": "observe argv/return/log for schedule_shutdown(61) on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        61
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "61"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 61 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_3600s",
+    "why": "observe argv/return/log for schedule_shutdown(3600) on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        3600
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "3600"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 3600 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Windows_86400s",
+    "why": "observe argv/return/log for schedule_shutdown(86400) on os_type=Windows",
+    "input": {
+      "os_type": "Windows",
+      "method": "schedule_shutdown",
+      "args": [
+        86400
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "/s",
+        "/t",
+        "86400"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Windows in 86400 seconds."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_0s",
+    "why": "observe argv/return/log for schedule_shutdown(0) on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        0
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "now"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument now (0 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_1s",
+    "why": "observe argv/return/log for schedule_shutdown(1) on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        1
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+1"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument +1 (1 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_30s",
+    "why": "observe argv/return/log for schedule_shutdown(30) on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+1"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument +1 (30 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_59s",
+    "why": "observe argv/return/log for schedule_shutdown(59) on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        59
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+1"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument +1 (59 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_60s",
+    "why": "observe argv/return/log for schedule_shutdown(60) on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        60
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+1"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument +1 (60 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_61s",
+    "why": "observe argv/return/log for schedule_shutdown(61) on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        61
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+2"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument +2 (61 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_3600s",
+    "why": "observe argv/return/log for schedule_shutdown(3600) on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        3600
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+60"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument +60 (3600 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Linux_86400s",
+    "why": "observe argv/return/log for schedule_shutdown(86400) on os_type=Linux",
+    "input": {
+      "os_type": "Linux",
+      "method": "schedule_shutdown",
+      "args": [
+        86400
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "+1440"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via Linux with argument +1440 (86400 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_0s",
+    "why": "observe argv/return/log for schedule_shutdown(0) on os_type=Darwin. HH:MM is clock-relative: derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        0
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.481103",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.482755",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:11"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 18:11 (0 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_1s",
+    "why": "observe argv/return/log for schedule_shutdown(1) on os_type=Darwin. HH:MM is clock-relative: derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        1
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.483269",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.484735",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:11"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 18:11 (1 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_30s",
+    "why": "observe argv/return/log for schedule_shutdown(30) on os_type=Darwin. HH:MM is clock-relative: derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.485180",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.486650",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:11"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 18:11 (30 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_59s",
+    "why": "observe argv/return/log for schedule_shutdown(59) on os_type=Darwin. HH:MM is clock-relative: derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        59
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.487123",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.488545",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:12"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 18:12 (59 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_60s",
+    "why": "observe argv/return/log for schedule_shutdown(60) on os_type=Darwin. HH:MM is clock-relative: derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        60
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.488939",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.490393",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:12"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 18:12 (60 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_61s",
+    "why": "observe argv/return/log for schedule_shutdown(61) on os_type=Darwin. HH:MM is clock-relative: derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        61
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.490946",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.492168",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:12"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 18:12 (61 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_3600s",
+    "why": "observe argv/return/log for schedule_shutdown(3600) on os_type=Darwin. HH:MM is clock-relative: derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        3600
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.492538",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.494014",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "19:11"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 19:11 (3600 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Darwin_86400s",
+    "why": "observe argv/return/log for schedule_shutdown(86400) on os_type=Darwin. HH:MM is clock-relative: derive expected value from datetime_now_before/after, never hard-code the recorded string.",
+    "nondeterministic": true,
+    "input": {
+      "os_type": "Darwin",
+      "method": "schedule_shutdown",
+      "args": [
+        86400
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "datetime_now_before_call_isoformat": "2026-08-21T18:11:07.494383",
+      "datetime_now_after_call_isoformat": "2026-08-21T18:11:07.495715",
+      "return_value": true,
+      "return_value_repr": "True",
+      "fake_shutdown_argv_lines": [
+        "-h",
+        "18:11"
+      ],
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "INFO",
+          "message": "Shutdown scheduled via macOS at 18:11 (86400 seconds)."
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_0s",
+    "why": "observe argv/return/log for schedule_shutdown(0) on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        0
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_1s",
+    "why": "observe argv/return/log for schedule_shutdown(1) on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        1
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_30s",
+    "why": "observe argv/return/log for schedule_shutdown(30) on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        30
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_59s",
+    "why": "observe argv/return/log for schedule_shutdown(59) on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        59
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_60s",
+    "why": "observe argv/return/log for schedule_shutdown(60) on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        60
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_61s",
+    "why": "observe argv/return/log for schedule_shutdown(61) on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        61
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_3600s",
+    "why": "observe argv/return/log for schedule_shutdown(3600) on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        3600
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  },
+  {
+    "name": "schedule_shutdown_Plan9_86400s",
+    "why": "observe argv/return/log for schedule_shutdown(86400) on os_type=Plan9",
+    "input": {
+      "os_type": "Plan9",
+      "method": "schedule_shutdown",
+      "args": [
+        86400
+      ],
+      "fake_present": true,
+      "fake_exit": 0
+    },
+    "observed": {
+      "return_value": false,
+      "return_value_repr": "False",
+      "fake_shutdown_argv_lines": null,
+      "fake_killall_argv_lines": null,
+      "log_records": [
+        {
+          "level": "WARNING",
+          "message": "Unsupported OS: Plan9"
+        }
+      ],
+      "exception": null
+    }
+  }
+]

@@ -1,3 +1,5 @@
+//! Entry point: argument handling, then the window.
+
 fn main() -> ! {
-    shutdown_timer::run()
+    unimplemented!("shutdown-timer: implementation round has not started yet")
 }
