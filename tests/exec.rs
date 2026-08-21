@@ -487,10 +487,15 @@ fn schedule_keeps_the_spawned_child_alive_on_macos() {
         // `schedule` had waited for the command, this fake would have slept
         // out its full life before returning and the test would never reach
         // here at all.
-        let alive = Command::new("kill")
+        //
+        // Absolute path, because `PATH` in this child holds nothing but the
+        // directory containing the fake `shutdown` -- that isolation is what
+        // makes the absent-binary case honest, and it applies to the test's own
+        // tools just as much as to the code under test.
+        let alive = Command::new("/bin/kill")
             .args(["-0", &pid.to_string()])
             .status()
-            .expect("run kill -0");
+            .expect("run /bin/kill -0");
         assert!(
             alive.success(),
             "the spawned shutdown child ({pid}) is not running"
@@ -498,10 +503,10 @@ fn schedule_keeps_the_spawned_child_alive_on_macos() {
 
         // Cancelling it must actually end it.
         backend.cancel(armed).expect("cancelling kills the child");
-        let still_alive = Command::new("kill")
+        let still_alive = Command::new("/bin/kill")
             .args(["-0", &pid.to_string()])
             .status()
-            .expect("run kill -0");
+            .expect("run /bin/kill -0");
         assert!(
             !still_alive.success(),
             "the child ({pid}) survived cancellation, so the shutdown is still pending"
@@ -530,9 +535,11 @@ fn write_sleeping_fake_shutdown(dir: &Path) {
     let mut file = std::fs::File::create(&path).expect("create sleeping fake shutdown");
     writeln!(file, "#!/bin/sh").unwrap();
     writeln!(file, "printf '%s\\n' \"$@\" >> \"$FAKE_LOG\"").unwrap();
-    // Long enough that the test finishes first, short enough that a leaked
-    // child cannot outlive the CI job.
-    writeln!(file, "sleep 60").unwrap();
+    // Absolute path for the same reason the test calls `/bin/kill`: this
+    // script runs with the isolated `PATH`, which contains only the directory
+    // it lives in. Long enough that the test finishes first, short enough that
+    // a leaked child cannot outlive the CI job.
+    writeln!(file, "/bin/sleep 60").unwrap();
     file.flush().unwrap();
     drop(file);
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
