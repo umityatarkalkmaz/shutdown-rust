@@ -1,0 +1,170 @@
+name: Build and Release
+
+on:
+  push:
+    branches: [ "main" ]
+    paths-ignore:
+      - '**.md'
+      - 'LICENSE'
+
+concurrency:
+  group: release-${{ github.ref }}
+  cancel-in-progress: false
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  build:
+    name: Build on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: ubuntu-latest
+            asset: shutdown-timer
+            release_name: shutdown-rust-linux.tar.gz
+            min_tests: 59
+          - os: macos-latest
+            asset: shutdown-timer
+            release_name: shutdown-rust-macos.tar.gz
+            min_tests: 61
+          - os: windows-latest
+            asset: shutdown-timer.exe
+            release_name: shutdown-rust-windows.zip
+            min_tests: 50
+
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # eframe links against these even though CI never opens a window.
+      - name: Install system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libgl1-mesa-dev
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+
+      # A release is only worth publishing if it clears the same gate as CI:
+      # the number of tests that ran, per platform, against a floor. `cargo
+      # test` on a crate with no tests prints "0 passed" and exits 0, which is
+      # how an untested tree was released once before.
+      - name: Test
+        shell: bash
+        run: |
+          set -euo pipefail
+          cargo test --no-fail-fast 2>&1 | tee test-output.txt
+          total=$(grep -oE '[0-9]+ passed' test-output.txt \
+                  | awk '{ sum += $1 } END { print sum + 0 }')
+          echo "tests passed: $total (floor: ${{ matrix.min_tests }})"
+          if [ "$total" -lt "${{ matrix.min_tests }}" ]; then
+            echo "::error::only $total tests ran on ${{ matrix.os }}, floor is ${{ matrix.min_tests }} -- refusing to release an untested tree"
+            exit 1
+          fi
+
+      - name: Build
+        run: cargo build --release
+
+      # A GUI binary cannot prove it draws a window here, but it can prove it
+      # starts: `--version` and `--help` return before any window is opened, so
+      # this still catches an executable that dies on a missing shared library.
+      # The third case matters as much -- an unrecognised argument must be
+      # rejected, and a build where it silently opens the window instead is a
+      # regression a user would only notice by typing a flag wrong.
+      - name: Smoke test the binary
+        shell: bash
+        run: |
+          set -euo pipefail
+          "target/release/${{ matrix.asset }}" --version
+          "target/release/${{ matrix.asset }}" --help
+          if "target/release/${{ matrix.asset }}" --not-a-flag; then
+            echo "::error::an unrecognised argument exited 0; it must be rejected"
+            exit 1
+          fi
+
+      - name: Stage release asset
+        shell: bash
+        run: |
+          set -euo pipefail
+          mkdir -p out stage
+          cp "target/release/${{ matrix.asset }}" "stage/${{ matrix.asset }}"
+
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            # Invoked from inside `stage` so the entry lands at the archive
+            # root; given a path argument 7-Zip would store `stage/...`.
+            (cd stage && 7z a -tzip "../out/${{ matrix.release_name }}" "${{ matrix.asset }}")
+          else
+            chmod +x "stage/${{ matrix.asset }}"
+            tar -czf "out/${{ matrix.release_name }}" -C stage "${{ matrix.asset }}"
+          fi
+
+      - name: Verify the archive
+        shell: bash
+        run: |
+          set -euo pipefail
+          if [ "${{ runner.os }}" = "Windows" ]; then
+            entries=$(7z l -ba "out/${{ matrix.release_name }}" | awk '{print $NF}')
+          else
+            entries=$(tar -tzf "out/${{ matrix.release_name }}")
+          fi
+          echo "entries: $entries"
+          if [ "$entries" != "${{ matrix.asset }}" ]; then
+            echo "::error::expected exactly '${{ matrix.asset }}' at the archive root, got: $entries"
+            exit 1
+          fi
+
+      - uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: ${{ matrix.release_name }}
+          path: out/${{ matrix.release_name }}
+          if-no-files-found: error
+
+  release:
+    name: Publish release
+    needs: build
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Download all artifacts
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          path: artifacts
+
+      - name: Compute release tag
+        id: tag
+        run: echo "TAG_NAME=v$(date +'%Y.%m.%d')-${GITHUB_SHA::7}" >> "$GITHUB_OUTPUT"
+
+      # `fail_on_unmatched_files` does not protect against two matched files
+      # sharing an asset name -- that collision is silent. This check does.
+      - name: Check every platform produced a distinct asset
+        run: |
+          total=$(find artifacts -type f | wc -l)
+          unique=$(find artifacts -type f -printf '%f\n' | sort -u | wc -l)
+          echo "$total file(s), $unique distinct name(s)"
+          if [ "$total" -ne 3 ] || [ "$unique" -ne 3 ]; then
+            echo "::error::Expected 3 files with 3 distinct names."
+            find artifacts -type f -printf '%f\n' | sort | uniq -d
+            exit 1
+          fi
+
+      - name: Create release
+        uses: softprops/action-gh-release@3bb12739c298aeb8a4eeaf626c5b8d85266b0e65 # v2
+        with:
+          token: ${{ github.token }}
+          tag_name: ${{ steps.tag.outputs.TAG_NAME }}
+          name: Release ${{ steps.tag.outputs.TAG_NAME }}
+          draft: false
+          prerelease: false
+          fail_on_unmatched_files: true
+          files: |
+            artifacts/shutdown-rust-linux.tar.gz/shutdown-rust-linux.tar.gz
+            artifacts/shutdown-rust-macos.tar.gz/shutdown-rust-macos.tar.gz
+            artifacts/shutdown-rust-windows.zip/shutdown-rust-windows.zip
