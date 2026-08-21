@@ -17,8 +17,11 @@ The Rust port preserves the product identical in shape to the Python original; t
 
 Beyond the two flags below, there is no command-line interface. This is a GUI application.
 
-- `--version`: Print version string and exit with code 0.
+- `--version`: Print `shutdown-timer <version>` and exit with code 0.
 - `--help`: Print usage text and exit with code 0.
+- Anything else: print the usage text to stderr and exit non-zero. An
+  unrecognised argument is rejected rather than ignored — opening the window
+  anyway would let a mistyped flag look like it worked.
 
 ---
 
@@ -58,7 +61,20 @@ The target is the **next local occurrence** of that time:
 
 When clocks are set backward (entering standard time), an hour repeats. A local time like `01:30` occurs twice that day.
 
-When the user selects an ambiguous time, use the **earlier** of the two instants.
+When the user selects an ambiguous time, use the **earlier** of the two
+instants — among those that have not already happened.
+
+The qualifier is load-bearing and was missing from an earlier draft. Inside the
+repeated hour itself, the wall clock still shows a target later in that hour as
+ahead, while the earlier of its two instants is already behind. Taking "the
+earlier" unconditionally there gives an answer in the past, and the next
+occurrence then lands on the following day — more than 24 hours away, because
+that day is 25 hours long, so the request is refused as too long. A user who
+picked a time thirty minutes ahead is told it is out of range.
+
+Stated as one rule: **the target is the earliest instant, strictly after now, at
+which the local clock reads the chosen time.** Ambiguity and the day boundary
+both fall out of it.
 
 ### Nonexistent local times (DST spring forward)
 
@@ -135,26 +151,25 @@ Windows accepts seconds directly, so `effective_at == requested_at`.
 
 ### Linux
 
-- **Schedule**: `shutdown -h <N>` where `N` is constructed as follows:
-  - If the request is zero seconds, use `shutdown -h now`.
-  - Otherwise, use `shutdown -h +<minutes>` where `<minutes>` is ceil(requested_seconds / 60).
-  - The command returns immediately; systemd's shutdown daemon takes over and holds the timer.
+- **Schedule**: `shutdown -h +<minutes>`, where `<minutes>` is ceil(requested_seconds / 60). The command returns immediately; systemd's shutdown daemon takes over and holds the timer.
+
+  There is no zero case. A delay of zero is rejected when the request is made (section 3), so a scheduling command is never built for one; powering off now is a separate operation with its own command, below.
 - **Immediate shutdown**: `shutdown -h now`.
 - **Cancel**: `shutdown -c`.
 
 ### macOS
 
-- **Schedule**: `shutdown -h <HH:MM>` where `HH:MM` is constructed as follows:
-  - If the request is zero seconds, use `shutdown -h now`.
-  - Otherwise, use `shutdown -h <HH:MM>` where `HH:MM` is the effective time (requested time rounded up to the next whole minute).
+- **Schedule**: `shutdown -h <HH:MM>`, where `HH:MM` is the effective time — the requested instant rounded up to the next whole minute. As on Linux, there is no zero case.
 - **Immediate shutdown**: `shutdown -h now`, and if that is refused,
   `osascript -e 'tell application "System Events" to shut down'`. The second
   route asks the logged-in session to shut down and does not need the privilege
   the first was denied, so it is the fallback timer's one real chance of working
-  on macOS. The original has this and the port keeps it. The error reported to
-  the user is the *first* command's, since that is the one that explains why the
-  machine is still running; a failure of the second is reported as well, never
-  swallowed. Windows and Linux have no second route.
+  on macOS. The original has this and the port keeps it. If the second route
+  succeeds the operation succeeds, however loudly the first failed -- the machine
+  is going down, and reporting an error there would tell the user their machine
+  is still running seconds before it powers off. If both fail, the error shown is
+  the *first* command's, since that is the one that explains why the machine is
+  still running; the second's failure is logged rather than dropped. Windows and Linux have no second route.
 - **Long-lived process**: The macOS `shutdown` command does not detach; it remains a child process until the deadline. The port spawns it without waiting and keeps the child process handle.
 - **Cancel**: Terminate the specific child process that was spawned. Do **not** use `killall shutdown`, which would signal any unrelated `shutdown` process on the machine.
 - **Exit behaviour**: If the application exits while a shutdown is pending, the child process is left running, so the scheduled shutdown still occurs.
@@ -354,7 +369,7 @@ The following defects in the Python original are corrected in the port:
 
 4. **macOS rounds the target minute downward**: The Python code computes `dt_target = dt_now + timedelta(seconds=seconds)` and formats it as `%H:%M`. If the result is `09:30:45`, strftime produces `09:30`, which has already passed. The shutdown then occurs roughly 24 hours late. The port rounds up to the next whole minute (`09:31:00`).
 
-5. **macOS has no zero-seconds case**: The Python code formats zero seconds as the current minute, which has already passed, scheduling the shutdown 24 hours late. The port uses `shutdown -h now` for zero.
+5. **macOS has no zero-seconds case**: The Python code formats zero seconds as the current minute, which has already passed, so it schedules the shutdown roughly 24 hours late. The port removes the possibility instead of special-casing it: a zero delay cannot be constructed, so it can never reach a scheduling command, and powering off now goes through the immediate command. Note the Python GUI also refuses zero before calling — the defect is reachable only through the library, which is where the fixtures found it.
 
 6. **macOS cancellation via killall**: The Python code uses `killall shutdown`, which terminates any process named `shutdown`, including ones this application did not start. The port keeps a handle to the specific child process and terminates only that process.
 

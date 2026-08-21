@@ -6,10 +6,11 @@
 //! when the deadline passes and the machine is still running -- is reachable
 //! without a display, a real clock or a real `shutdown`.
 
-use chrono::{DateTime, Local, NaiveTime};
+use chrono::{DateTime, Duration, Local, NaiveTime};
 
-use crate::backend::{Armed, CommandError, ErrorKind, Plan, ShutdownBackend};
-use crate::schedule::{Delay, RequestError};
+use crate::backend::{Armed, CommandError, ErrorKind, Plan, Platform, ShutdownBackend};
+use crate::schedule::{Delay, RequestError, format_hms, resolve_duration, resolve_specific_time};
+use crate::{backend, theme};
 
 /// Which tab is in front.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -79,11 +80,16 @@ pub enum CloseAction {
     Confirm { message: String },
 }
 
+/// Status line shown while nothing is armed. A plain `&'static str` field
+/// rather than folded into [`Status::Idle`] itself, because [`Status`]'s
+/// shape is fixed by the tests and carries no room for it: idle normally
+/// reads "Ready to schedule", but after the 120-second grace period in
+/// section 12 elapses it reads "Shutdown did not occur." instead, and that
+/// distinction has to live somewhere.
+const READY_MESSAGE: &str = "Ready to schedule";
+const SHUTDOWN_DID_NOT_OCCUR_MESSAGE: &str = "Shutdown did not occur.";
+
 pub struct Timer<B: ShutdownBackend> {
-    // SCAFFOLD: this `allow` exists only because every method body is still
-    // `unimplemented!()`, so nothing reads the field yet. Delete it in the
-    // implementation round -- it must not outlive the placeholders.
-    #[allow(dead_code)]
     backend: B,
     mode: Mode,
     hours: u32,
@@ -94,27 +100,55 @@ pub struct Timer<B: ShutdownBackend> {
     /// Last thing that went wrong, shown under the status line until something
     /// replaces it. Never cleared silently by a transition that did not fix it.
     error: Option<String>,
+    idle_message: &'static str,
 }
 
 impl<B: ShutdownBackend> Timer<B> {
-    pub fn new(_backend: B) -> Self {
-        unimplemented!()
+    pub fn new(backend: B) -> Self {
+        Timer {
+            backend,
+            mode: Mode::default(),
+            hours: 0,
+            minutes: 0,
+            seconds: 0,
+            target: NaiveTime::from_hms_opt(0, 0, 0).expect("midnight is always valid"),
+            status: Status::Idle,
+            error: None,
+            idle_message: READY_MESSAGE,
+        }
     }
 
     pub fn mode(&self) -> Mode {
         self.mode
     }
 
-    pub fn set_mode(&mut self, _mode: Mode) {
-        unimplemented!()
+    pub fn set_mode(&mut self, mode: Mode) {
+        self.mode = mode;
     }
 
     /// Duration inputs. Rejects values the spinners themselves are not allowed
     /// to reach, so no combination can express a request the core would refuse
     /// -- the gap that lets the original ask for 99 hours and then report the
     /// refusal as a missing password.
-    pub fn set_duration(&mut self, _hours: u32, _minutes: u32, _seconds: u32) {
-        unimplemented!()
+    pub fn set_duration(&mut self, hours: u32, minutes: u32, seconds: u32) {
+        let hours = hours.min(24);
+        let minutes = minutes.min(59);
+        let seconds = seconds.min(59);
+        let total = u64::from(hours) * 3600 + u64::from(minutes) * 60 + u64::from(seconds);
+
+        if total > u64::from(crate::schedule::MAX_DELAY_SECONDS) {
+            // The only way to overshoot after the per-field clamp above is
+            // hours already at its own maximum with a nonzero minutes or
+            // seconds tail; clamp the whole request down to the limit rather
+            // than accepting a value the core would reject outright.
+            self.hours = 24;
+            self.minutes = 0;
+            self.seconds = 0;
+        } else {
+            self.hours = hours;
+            self.minutes = minutes;
+            self.seconds = seconds;
+        }
     }
 
     pub fn duration(&self) -> (u32, u32, u32) {
@@ -122,12 +156,14 @@ impl<B: ShutdownBackend> Timer<B> {
     }
 
     /// The 15m / 30m / 1h buttons.
-    pub fn apply_preset(&mut self, _minutes: u32) {
-        unimplemented!()
+    pub fn apply_preset(&mut self, minutes: u32) {
+        self.hours = 0;
+        self.minutes = minutes;
+        self.seconds = 0;
     }
 
-    pub fn set_target(&mut self, _target: NaiveTime) {
-        unimplemented!()
+    pub fn set_target(&mut self, target: NaiveTime) {
+        self.target = target;
     }
 
     pub fn target(&self) -> NaiveTime {
@@ -136,8 +172,13 @@ impl<B: ShutdownBackend> Timer<B> {
 
     /// Works out what would be scheduled, without scheduling it. Fails before
     /// any command is built when the request itself is impossible.
-    pub fn prepare(&self, _now: DateTime<Local>) -> Result<Pending, RequestError> {
-        unimplemented!()
+    pub fn prepare(&self, now: DateTime<Local>) -> Result<Pending, RequestError> {
+        let delay = match self.mode {
+            Mode::Duration => resolve_duration(self.hours, self.minutes, self.seconds)?,
+            Mode::SpecificTime => resolve_specific_time(self.target, now)?,
+        };
+        let plan = backend::plan_schedule(self.backend.platform(), delay, now);
+        Ok(Pending { plan, delay })
     }
 
     /// Arms the shutdown the user confirmed.
@@ -152,8 +193,62 @@ impl<B: ShutdownBackend> Timer<B> {
     /// its in-app timer for the delay the user asked for and tells them it is
     /// probably a missing password. The fallback deadline here is likewise the
     /// user's own delay -- the difference is which failures earn one.
-    pub fn confirm(&mut self, _pending: Pending, _now: DateTime<Local>) {
-        unimplemented!()
+    pub fn confirm(&mut self, pending: Pending, now: DateTime<Local>) {
+        match self.backend.schedule(&pending.plan) {
+            Ok(armed) => {
+                log::info!(
+                    "Shutdown scheduled: platform={:?} requested_at={} effective_at={} argv={:?}",
+                    self.backend.platform(),
+                    pending.plan.requested_at,
+                    pending.plan.effective_at,
+                    pending.plan.argv
+                );
+                self.error = None;
+                self.idle_message = READY_MESSAGE;
+                self.status = Status::Armed {
+                    held: Held::Os,
+                    deadline: pending.plan.effective_at.with_timezone(&Local),
+                    armed,
+                };
+            }
+            Err(err) => self.arm_from_failure(err, pending.delay, now),
+        }
+    }
+
+    /// The two ways `confirm` can fail: a fallback timer for anything retrying
+    /// could plausibly fix, and staying idle for the one thing it cannot --
+    /// there being no `shutdown` program to retry at all.
+    fn arm_from_failure(&mut self, err: CommandError, delay: Delay, now: DateTime<Local>) {
+        log::error!(
+            "Scheduling failed: kind={:?} status={:?} stderr={}",
+            err.kind,
+            err.status,
+            err.stderr
+        );
+        let message = err.to_string();
+
+        match err.kind {
+            ErrorKind::CommandNotFound => {
+                self.error = Some(message);
+                self.idle_message = READY_MESSAGE;
+                self.status = Status::Idle;
+            }
+            ErrorKind::NotPermitted | ErrorKind::CommandFailed => {
+                log::warn!(
+                    "Fallback timer started: kind={:?} message={message}",
+                    err.kind
+                );
+                self.error = Some(message.clone());
+                self.status = Status::Armed {
+                    held: Held::Fallback {
+                        kind: err.kind,
+                        message,
+                    },
+                    deadline: now + Duration::seconds(i64::from(delay.seconds())),
+                    armed: Armed::os_held(),
+                };
+            }
+        }
     }
 
     /// Calls off a pending shutdown.
@@ -164,14 +259,133 @@ impl<B: ShutdownBackend> Timer<B> {
     /// is nothing scheduled with the operating system, so no command runs and
     /// cancelling cannot fail.
     pub fn cancel(&mut self, _now: DateTime<Local>) -> Result<(), CommandError> {
-        unimplemented!()
+        match std::mem::replace(&mut self.status, Status::Idle) {
+            Status::Armed {
+                held: Held::Fallback { .. },
+                ..
+            } => {
+                // Nothing was ever scheduled with the operating system, so
+                // there is nothing to cancel -- see SPEC.md section 9.
+                // Running the platform cancel command here would fail
+                // correctly, and then the "only leave armed on success" rule
+                // would lock the user into a countdown they cannot stop.
+                self.error = None;
+                self.idle_message = READY_MESSAGE;
+                Ok(())
+            }
+            Status::Armed {
+                held: Held::Os,
+                deadline,
+                armed,
+            } => match self.backend.cancel(armed) {
+                Ok(()) => {
+                    log::info!("Cancellation succeeded");
+                    self.error = None;
+                    self.idle_message = READY_MESSAGE;
+                    Ok(())
+                }
+                Err(err) => {
+                    log::error!(
+                        "Cancellation failed: kind={:?} status={:?} stderr={} -- machine remains scheduled to shut down",
+                        err.kind,
+                        err.status,
+                        err.stderr
+                    );
+                    self.error = Some(format!("{err} -- machine remains scheduled to shut down"));
+                    // The backend consumed the handle it was given regardless
+                    // of outcome, so there is nothing left to hold on to but a
+                    // placeholder; the deadline and countdown are unaffected.
+                    self.status = Status::Armed {
+                        held: Held::Os,
+                        deadline,
+                        armed: Armed::os_held(),
+                    };
+                    Err(err)
+                }
+            },
+            other => {
+                // Idle or Firing: the cancel button is disabled in both, so
+                // this should be unreachable from the UI, but must not panic
+                // if it is somehow called anyway.
+                self.status = other;
+                Ok(())
+            }
+        }
     }
 
     /// Advances the state machine. Called once per frame with the current time;
     /// holds no accumulated count of its own, so a late frame or a suspended
     /// machine cannot make the countdown drift.
-    pub fn tick(&mut self, _now: DateTime<Local>) {
-        unimplemented!()
+    pub fn tick(&mut self, now: DateTime<Local>) {
+        // Looping lets one large jump in `now` (a suspend/resume cycle, or a
+        // test standing in for one) walk straight through Armed -> Firing ->
+        // Idle, instead of needing a separate `tick` call for each state the
+        // jump already passed.
+        loop {
+            match std::mem::replace(&mut self.status, Status::Idle) {
+                Status::Armed {
+                    held,
+                    deadline,
+                    armed,
+                } => {
+                    if now < deadline {
+                        self.status = Status::Armed {
+                            held,
+                            deadline,
+                            armed,
+                        };
+                        return;
+                    }
+                    let error = match &held {
+                        Held::Os => None,
+                        Held::Fallback { .. } => match self.backend.immediate() {
+                            Ok(()) => None,
+                            Err(err) => {
+                                log::error!(
+                                    "Fallback shutdown failed: kind={:?} status={:?} stderr={}",
+                                    err.kind,
+                                    err.status,
+                                    err.stderr
+                                );
+                                Some(err.to_string())
+                            }
+                        },
+                    };
+                    self.status = Status::Firing {
+                        held,
+                        deadline,
+                        error,
+                    };
+                    // Loop again: this same `now` might already be past the
+                    // Firing grace period too.
+                }
+                Status::Firing {
+                    held,
+                    deadline,
+                    error,
+                } => {
+                    let elapsed_seconds = (now - deadline).num_seconds();
+                    if elapsed_seconds > 120 {
+                        log::error!(
+                            "Shutdown did not occur: {elapsed_seconds}s elapsed since effective_at"
+                        );
+                        self.error = error;
+                        self.idle_message = SHUTDOWN_DID_NOT_OCCUR_MESSAGE;
+                    } else {
+                        self.status = Status::Firing {
+                            held,
+                            deadline,
+                            error,
+                        };
+                    }
+                    return;
+                }
+                Status::Idle => {
+                    self.status = Status::Idle;
+                    return;
+                }
+            }
+        }
     }
 
     pub fn status(&self) -> &Status {
@@ -180,16 +394,37 @@ impl<B: ShutdownBackend> Timer<B> {
 
     /// `HH:MM:SS` remaining, or `--:--:--` when nothing is armed. Never
     /// negative: past the deadline it reads `00:00:00`.
-    pub fn countdown_text(&self, _now: DateTime<Local>) -> String {
-        unimplemented!()
+    pub fn countdown_text(&self, now: DateTime<Local>) -> String {
+        match &self.status {
+            Status::Idle => "--:--:--".to_string(),
+            Status::Armed { deadline, .. } => {
+                let remaining = (*deadline - now).num_seconds().max(0);
+                format_hms(remaining as u32)
+            }
+            Status::Firing { .. } => format_hms(0),
+        }
     }
 
     pub fn countdown_color(&self) -> egui::Color32 {
-        unimplemented!()
+        match &self.status {
+            Status::Idle => theme::IDLE,
+            Status::Armed { held, .. } | Status::Firing { held, .. } => match held {
+                Held::Os => theme::OS_ARMED,
+                Held::Fallback { .. } => theme::FALLBACK,
+            },
+        }
     }
 
     pub fn status_line(&self) -> &str {
-        unimplemented!()
+        match &self.status {
+            Status::Idle => self.idle_message,
+            Status::Armed { held: Held::Os, .. } => "System Shutdown Scheduled",
+            Status::Armed {
+                held: Held::Fallback { .. },
+                ..
+            } => "OS refused — in-app timer. Keep this window open; the shutdown may fail again.",
+            Status::Firing { .. } => "Shutting down...",
+        }
     }
 
     /// The error shown beneath the status line, if any.
@@ -203,6 +438,21 @@ impl<B: ShutdownBackend> Timer<B> {
     }
 
     pub fn close_action(&self) -> CloseAction {
-        unimplemented!()
+        match &self.status {
+            Status::Idle | Status::Firing { .. } => CloseAction::Close,
+            Status::Armed { armed, .. } => {
+                let message = match (self.backend.platform(), armed.pid()) {
+                    (Platform::MacOs, Some(pid)) => format!(
+                        "The system shutdown is scheduled and will proceed. Close this window? \
+                         You can cancel it from a terminal with `kill {pid}`."
+                    ),
+                    _ => "The system shutdown is scheduled and will proceed. Close this window? \
+                          You can cancel the shutdown from a terminal with `shutdown /a` (Windows) \
+                          or `shutdown -c` (Linux)."
+                        .to_string(),
+                };
+                CloseAction::Confirm { message }
+            }
+        }
     }
 }

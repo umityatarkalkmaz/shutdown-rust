@@ -34,7 +34,16 @@ fn fixed_now() -> DateTime<Utc> {
 fn plan_schedule_windows_argv_matches_recorded_python_behaviour() {
     let fixtures = load_fixture("schedule_shutdown_valid_seconds.json");
     let now = fixed_now();
-    for seconds in [0u32, 1, 30, 59, 60, 61, 3600, 86400] {
+    // The fixture set includes a zero-second case because the Python *library*
+    // accepts one; its GUI does not, and neither does this port -- `Delay`
+    // cannot hold zero (SPEC.md section 3), so `plan_schedule` can never be
+    // handed one. Asserted here rather than passed over, so the fixture this
+    // loop skips is accounted for instead of quietly ignored.
+    assert!(
+        Delay::new(0).is_err(),
+        "a zero delay must be refused, which is why the 0s fixture is not compared below"
+    );
+    for seconds in [1u32, 30, 59, 60, 61, 3600, 86400] {
         let name = format!("schedule_shutdown_Windows_{seconds}s");
         let case = scenario(&fixtures, &name);
         let expected = recorded_argv(case, "fake_shutdown_argv_lines");
@@ -53,7 +62,16 @@ fn plan_schedule_windows_argv_matches_recorded_python_behaviour() {
 fn plan_schedule_linux_argv_matches_recorded_python_behaviour() {
     let fixtures = load_fixture("schedule_shutdown_valid_seconds.json");
     let now = fixed_now();
-    for seconds in [0u32, 1, 30, 59, 60, 61, 3600, 86400] {
+    // The fixture set includes a zero-second case because the Python *library*
+    // accepts one; its GUI does not, and neither does this port -- `Delay`
+    // cannot hold zero (SPEC.md section 3), so `plan_schedule` can never be
+    // handed one. Asserted here rather than passed over, so the fixture this
+    // loop skips is accounted for instead of quietly ignored.
+    assert!(
+        Delay::new(0).is_err(),
+        "a zero delay must be refused, which is why the 0s fixture is not compared below"
+    );
+    for seconds in [1u32, 30, 59, 60, 61, 3600, 86400] {
         let name = format!("schedule_shutdown_Linux_{seconds}s");
         let case = scenario(&fixtures, &name);
         let expected = recorded_argv(case, "fake_shutdown_argv_lines");

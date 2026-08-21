@@ -6,6 +6,12 @@
 //! precisely so real transitions can be exercised without touching the
 //! process's own `TZ`, which is `unsafe` to set in this edition.
 
+// `1 * 3600` reads as "one hour" and lines up with the `2 * 60` and `3` beside
+// it; clippy's identity_op would have these tests spell the same arithmetic in
+// three different shapes, which is exactly the readability the assertions rely
+// on to be checkable by eye against SPEC.md.
+#![allow(clippy::identity_op)]
+
 mod common;
 
 use chrono::{Duration, NaiveTime, TimeZone, Utc};
@@ -280,4 +286,48 @@ fn macos_deadline_already_on_a_minute_boundary_is_not_pushed_forward() {
 #[test]
 fn format_hms_of_86400_seconds_is_24_00_00_not_clamped() {
     assert_eq!(format_hms(86_400), "24:00:00");
+}
+
+/// SPEC.md section 5. A target earlier in the day, chosen on the morning after
+/// the clock jumped forward, means *tomorrow* -- and tomorrow's occurrence of
+/// that time is perfectly ordinary. Resolving today's first and only then
+/// asking whether it lies in the future gets this wrong: today's 02:30 never
+/// happened, so that lookup fails and the request is refused for a gap the
+/// user was never anywhere near.
+#[test]
+fn resolve_specific_time_for_a_time_earlier_today_on_a_spring_forward_day_uses_tomorrow() {
+    let now = Berlin.with_ymd_and_hms(2026, 3, 29, 10, 0, 0).unwrap();
+    let target = NaiveTime::from_hms_opt(2, 30, 0).unwrap();
+
+    let delay = resolve_specific_time(target, now)
+        .expect("02:30 tomorrow exists; only today's was inside the gap");
+
+    // 10:00 today to 02:30 tomorrow: 16h30m, with no transition in between.
+    assert_eq!(delay.seconds(), 16 * 3600 + 30 * 60);
+}
+
+/// SPEC.md section 5. Inside the repeated hour, the wall clock says a target
+/// later in that hour is still ahead, while the instant the spec picks for an
+/// ambiguous time -- the earlier of the two -- has already gone by. The next
+/// occurrence is the following day's.
+#[test]
+fn resolve_specific_time_inside_the_repeated_hour_skips_an_instant_already_past() {
+    // 01:15 UTC on 2026-10-25 is the *second* pass through Berlin's 02:15,
+    // after the clock has gone back from CEST to CET.
+    let now = Utc
+        .with_ymd_and_hms(2026, 10, 25, 1, 15, 0)
+        .unwrap()
+        .with_timezone(&Berlin);
+    let target = NaiveTime::from_hms_opt(2, 45, 0).unwrap();
+
+    let delay = resolve_specific_time(target, now).expect("the second 02:45 is half an hour away");
+
+    // The earlier 02:45 was 00:45 UTC, half an hour behind us; the later one is
+    // 01:45 UTC, half an hour ahead. "Earlier of the two" only means anything
+    // among instants that have not happened yet.
+    assert_eq!(
+        delay.seconds(),
+        30 * 60,
+        "inside the repeated hour the next occurrence is the second one, not the next day's"
+    );
 }

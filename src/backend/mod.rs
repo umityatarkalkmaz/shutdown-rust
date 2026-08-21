@@ -86,13 +86,86 @@ pub struct Plan {
 /// The zone comes in with `now` and is used, not assumed: macOS names an
 /// absolute wall-clock minute, so a DST transition falling between now and the
 /// deadline changes which `HH:MM` is correct.
-pub fn plan_schedule<Tz: TimeZone>(_platform: Platform, _delay: Delay, _now: DateTime<Tz>) -> Plan {
-    unimplemented!()
+pub fn plan_schedule<Tz: TimeZone>(platform: Platform, delay: Delay, now: DateTime<Tz>) -> Plan {
+    let requested_at =
+        (now.clone() + chrono::Duration::seconds(i64::from(delay.seconds()))).fixed_offset();
+
+    match platform {
+        Platform::Windows => Plan {
+            argv: vec![
+                "shutdown".to_string(),
+                "/s".to_string(),
+                "/t".to_string(),
+                delay.seconds().to_string(),
+            ],
+            requested_at,
+            effective_at: requested_at,
+        },
+        Platform::Linux => {
+            let seconds = delay.seconds();
+            let (arg, effective_at) = if seconds == 0 {
+                ("now".to_string(), requested_at)
+            } else {
+                let minutes = seconds.div_ceil(60);
+                let effective =
+                    (now.clone() + chrono::Duration::minutes(i64::from(minutes))).fixed_offset();
+                (format!("+{minutes}"), effective)
+            };
+            Plan {
+                argv: vec!["shutdown".to_string(), "-h".to_string(), arg],
+                requested_at,
+                effective_at,
+            }
+        }
+        Platform::MacOs => {
+            let seconds = delay.seconds();
+            if seconds == 0 {
+                Plan {
+                    argv: vec!["shutdown".to_string(), "-h".to_string(), "now".to_string()],
+                    requested_at,
+                    effective_at: requested_at,
+                }
+            } else {
+                let effective_at = round_up_to_minute(requested_at);
+                let hh_mm = effective_at.format("%H:%M").to_string();
+                Plan {
+                    argv: vec!["shutdown".to_string(), "-h".to_string(), hh_mm],
+                    requested_at,
+                    effective_at,
+                }
+            }
+        }
+    }
+}
+
+/// Rounds `at` up to the next whole minute, leaving it unchanged when it
+/// already lands exactly on one. Never rounds down: see SPEC.md section 6.
+fn round_up_to_minute(at: DateTime<FixedOffset>) -> DateTime<FixedOffset> {
+    use chrono::Timelike;
+
+    let truncated = at
+        - chrono::Duration::seconds(i64::from(at.second()))
+        - chrono::Duration::nanoseconds(i64::from(at.nanosecond()));
+    if truncated == at {
+        at
+    } else {
+        truncated + chrono::Duration::minutes(1)
+    }
 }
 
 /// The command that powers the machine off immediately.
-pub fn plan_immediate(_platform: Platform) -> Vec<String> {
-    unimplemented!()
+pub fn plan_immediate(platform: Platform) -> Vec<String> {
+    match platform {
+        Platform::Windows => vec![
+            "shutdown".to_string(),
+            "/s".to_string(),
+            "/t".to_string(),
+            "0".to_string(),
+        ],
+        Platform::Linux | Platform::MacOs => {
+            vec!["shutdown".to_string(), "-h".to_string(), "now".to_string()]
+        }
+    }
 }
 
 /// The second route to an immediate shutdown, where the platform has one.
@@ -103,15 +176,26 @@ pub fn plan_immediate(_platform: Platform) -> Vec<String> {
 /// -- it is the fallback timer's one real chance of working on macOS, and
 /// dropping it would quietly remove the only thing that made that path more
 /// than a wait followed by an error.
-pub fn plan_immediate_fallback(_platform: Platform) -> Option<Vec<String>> {
-    unimplemented!()
+pub fn plan_immediate_fallback(platform: Platform) -> Option<Vec<String>> {
+    match platform {
+        Platform::MacOs => Some(vec![
+            "osascript".to_string(),
+            "-e".to_string(),
+            "tell application \"System Events\" to shut down".to_string(),
+        ]),
+        Platform::Windows | Platform::Linux => None,
+    }
 }
 
 /// The command that calls off a pending shutdown. macOS has none: there the
 /// pending shutdown is a child process, cancelled by terminating it, so this
 /// returns `None` for [`Platform::MacOs`].
-pub fn plan_cancel(_platform: Platform) -> Option<Vec<String>> {
-    unimplemented!()
+pub fn plan_cancel(platform: Platform) -> Option<Vec<String>> {
+    match platform {
+        Platform::Windows => Some(vec!["shutdown".to_string(), "/a".to_string()]),
+        Platform::Linux => Some(vec!["shutdown".to_string(), "-c".to_string()]),
+        Platform::MacOs => None,
+    }
 }
 
 /// How a scheduling or cancelling attempt failed.
@@ -148,8 +232,27 @@ pub struct CommandError {
 ///
 /// Pure, so the heuristic is testable against recorded stderr on any platform
 /// without provoking a real permission failure.
-pub fn classify(_platform: Platform, _status: Option<i32>, _stderr: &str) -> ErrorKind {
-    unimplemented!()
+pub fn classify(platform: Platform, status: Option<i32>, stderr: &str) -> ErrorKind {
+    // Windows's exit code 5 (ERROR_ACCESS_DENIED) is a genuine signal, unlike
+    // the stderr substrings below.
+    if platform == Platform::Windows && status == Some(5) {
+        return ErrorKind::NotPermitted;
+    }
+
+    let not_permitted_substrings: &[&str] = match platform {
+        Platform::Linux => &["Access denied", "Interactive authentication required"],
+        Platform::MacOs => &["NOT super-user"],
+        Platform::Windows => &[],
+    };
+
+    if not_permitted_substrings
+        .iter()
+        .any(|needle| stderr.contains(needle))
+    {
+        ErrorKind::NotPermitted
+    } else {
+        ErrorKind::CommandFailed
+    }
 }
 
 /// What the caller must hold on to while a shutdown is pending.
@@ -183,9 +286,6 @@ impl Armed {
         self.0.as_ref().map(std::process::Child::id)
     }
 
-    // SCAFFOLD: delete this `allow` in the implementation round; `exec.rs`
-    // reads the child as soon as cancelling is real.
-    #[allow(dead_code)]
     pub(crate) fn into_child(self) -> Option<std::process::Child> {
         self.0
     }
