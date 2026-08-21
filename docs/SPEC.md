@@ -64,7 +64,15 @@ When the user selects an ambiguous time, use the **earlier** of the two instants
 
 When clocks are set forward (entering daylight time), an hour is skipped. A local time like `02:30` may not exist that day.
 
-When the user selects a nonexistent time, reject the request with an error message naming the gap, e.g.: `"Local time 02:30 does not exist due to DST transition. Clock jumped forward from 02:00 to 03:00."`
+When the user selects a nonexistent time, reject the request with an error naming the gap. The message is exactly:
+
+```
+Local time {time} does not exist: the clock jumps from {gap_start} to {gap_end}.
+```
+
+This is the wording, not an illustration of it -- an earlier draft of this
+section gave a different sentence, which is the kind of drift that leaves a
+reader unsure which document is authoritative.
 
 The port does not silently pick a neighbouring instant.
 
@@ -139,7 +147,14 @@ Windows accepts seconds directly, so `effective_at == requested_at`.
 - **Schedule**: `shutdown -h <HH:MM>` where `HH:MM` is constructed as follows:
   - If the request is zero seconds, use `shutdown -h now`.
   - Otherwise, use `shutdown -h <HH:MM>` where `HH:MM` is the effective time (requested time rounded up to the next whole minute).
-- **Immediate shutdown**: `shutdown -h now`.
+- **Immediate shutdown**: `shutdown -h now`, and if that is refused,
+  `osascript -e 'tell application "System Events" to shut down'`. The second
+  route asks the logged-in session to shut down and does not need the privilege
+  the first was denied, so it is the fallback timer's one real chance of working
+  on macOS. The original has this and the port keeps it. The error reported to
+  the user is the *first* command's, since that is the one that explains why the
+  machine is still running; a failure of the second is reported as well, never
+  swallowed. Windows and Linux have no second route.
 - **Long-lived process**: The macOS `shutdown` command does not detach; it remains a child process until the deadline. The port spawns it without waiting and keeps the child process handle.
 - **Cancel**: Terminate the specific child process that was spawned. Do **not** use `killall shutdown`, which would signal any unrelated `shutdown` process on the machine.
 - **Exit behaviour**: If the application exits while a shutdown is pending, the child process is left running, so the scheduled shutdown still occurs.
@@ -234,6 +249,12 @@ The application has three UI states: **idle**, **armed**, and **firing**.
 - Status line reads "Ready to schedule".
 - Countdown reads "--:--:--".
 - Countdown colour is blue (`#89b4fa`).
+
+"OS scheduled" below means the platform accepted the schedule through whatever
+mechanism that platform uses -- a system-held timer on Windows and Linux, a live
+child process on macOS. It is one state, not three; the difference is carried by
+the handle scheduling returns, not by the user interface, which has nothing
+different to show.
 
 **Armed state (OS scheduled):**
 - The two tabs and the schedule button are disabled.

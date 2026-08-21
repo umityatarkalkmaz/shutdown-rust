@@ -146,7 +146,12 @@ impl<B: ShutdownBackend> Timer<B> {
     /// the command fails in a way that retrying could fix, the state still
     /// becomes armed but with [`Held::Fallback`] carrying the real error; when
     /// there is nothing to retry -- no `shutdown` program at all -- it stays
-    /// idle and reports. The original starts an hour-long timer either way.
+    /// idle and reports.
+    ///
+    /// The original makes no such distinction: whatever went wrong, it starts
+    /// its in-app timer for the delay the user asked for and tells them it is
+    /// probably a missing password. The fallback deadline here is likewise the
+    /// user's own delay -- the difference is which failures earn one.
     pub fn confirm(&mut self, _pending: Pending, _now: DateTime<Local>) {
         unimplemented!()
     }

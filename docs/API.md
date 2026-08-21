@@ -201,6 +201,16 @@ pub fn plan_schedule<Tz: TimeZone>(_platform: Platform, _delay: Delay, _now: Dat
 /// The command that powers the machine off immediately.
 pub fn plan_immediate(_platform: Platform) -> Vec<String> ;
 
+/// The second route to an immediate shutdown, where the platform has one.
+///
+/// Only macOS does: when `shutdown -h now` is refused, AppleScript can ask the
+/// logged-in session to shut down instead, which does not need the privilege
+/// the first command was denied. The original tries this and the port keeps it
+/// -- it is the fallback timer's one real chance of working on macOS, and
+/// dropping it would quietly remove the only thing that made that path more
+/// than a wait followed by an error.
+pub fn plan_immediate_fallback(_platform: Platform) -> Option<Vec<String>> ;
+
 /// The command that calls off a pending shutdown. macOS has none: there the
 /// pending shutdown is a child process, cancelled by terminating it, so this
 /// returns `None` for [`Platform::MacOs`].
@@ -295,6 +305,12 @@ pub trait ShutdownBackend {
 
     /// Powers the machine off now. Used when the in-app fallback timer reaches
     /// zero -- the one moment where the fallback either works or does not.
+    ///
+    /// Where [`plan_immediate_fallback`] offers a second route, it is tried
+    /// after the first fails. The error reported is the *first* command's:
+    /// that is the one that says why the machine is still running. A failure of
+    /// the second route is reported too, never swallowed, but it does not
+    /// replace the first.
     fn immediate(&mut self) -> Result<(), CommandError>;
 }
 ```
@@ -458,7 +474,12 @@ impl<B: ShutdownBackend> Timer<B> {
     /// the command fails in a way that retrying could fix, the state still
     /// becomes armed but with [`Held::Fallback`] carrying the real error; when
     /// there is nothing to retry -- no `shutdown` program at all -- it stays
-    /// idle and reports. The original starts an hour-long timer either way.
+    /// idle and reports.
+    ///
+    /// The original makes no such distinction: whatever went wrong, it starts
+    /// its in-app timer for the delay the user asked for and tells them it is
+    /// probably a missing password. The fallback deadline here is likewise the
+    /// user's own delay -- the difference is which failures earn one.
     pub fn confirm(&mut self, _pending: Pending, _now: DateTime<Local>) ;
 
     /// Calls off a pending shutdown.

@@ -13,12 +13,6 @@ concurrency:
 
 env:
   CARGO_TERM_COLOR: always
-  # Floor for the total number of tests that must run. Raised as suites land;
-  # never lowered without saying which tests went away and why. This is what
-  # turns "the suite silently stopped running" from a green build into a red
-  # one -- `cargo test` on a crate with no tests at all exits 0 and prints
-  # "0 passed", which is how an untested tree got released once before.
-  MIN_TESTS: 1
 
 jobs:
   lint:
@@ -49,7 +43,23 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, windows-latest, macos-latest]
+        # `min_tests` is a floor per platform, not one number for all three:
+        # the counts genuinely differ (exec.rs is Unix-only, macOS adds the
+        # osascript retry), and a single floor set to the smallest of them
+        # would let eight Linux tests disappear without turning the build red.
+        # Raise these when suites land; never lower one without saying which
+        # tests went away and why.
+        #
+        # This is what turns "the suite silently stopped running" into a
+        # failure. `cargo test` on a crate with no tests exits 0 and prints
+        # "0 passed", which is how an untested tree got released once before.
+        include:
+          - os: ubuntu-latest
+            min_tests: 57
+          - os: windows-latest
+            min_tests: 48
+          - os: macos-latest
+            min_tests: 59
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 
@@ -79,8 +89,8 @@ jobs:
           # macOS runners, and a guard that cannot run is not a guard.
           total=$(grep -oE '[0-9]+ passed' test-output.txt \
                   | awk '{ sum += $1 } END { print sum + 0 }')
-          echo "tests passed: $total (floor: $MIN_TESTS)"
-          if [ "$total" -lt "$MIN_TESTS" ]; then
-            echo "::error::only $total tests ran, floor is $MIN_TESTS -- refusing to treat an untested tree as passing"
+          echo "tests passed: $total (floor: ${{ matrix.min_tests }})"
+          if [ "$total" -lt "${{ matrix.min_tests }}" ]; then
+            echo "::error::only $total tests ran on ${{ matrix.os }}, floor is ${{ matrix.min_tests }} -- refusing to treat an untested tree as passing"
             exit 1
           fi

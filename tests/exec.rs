@@ -1,0 +1,457 @@
+//! `SystemBackend` against a fake `shutdown` placed first (and only) on
+//! `PATH`, using the self-relaunch technique: `SystemBackend` calls
+//! `Command::new("shutdown")` internally, so the only way to control what it
+//! finds is to give the *child process* an isolated `PATH`, not the test's
+//! own process (`Command::env` on a `Command` the test itself spawns has no
+//! effect on what `SystemBackend`, running in this same process, would find).
+//!
+//! Unix-only: the fake binary is a shell script. Gated per test rather than
+//! silently skipped for the whole file elsewhere, per the brief.
+//!
+//! KNOWN GAP -- Windows. Nothing in this file runs on Windows, so
+//! `SystemBackend`'s execution path is unverified on the platform this
+//! application is most likely to be used on. The technique does not port for
+//! free: a fake `shutdown` there has to be a `.bat`, which Rust runs through
+//! `cmd.exe`, which in turn has to be findable -- so the isolated `PATH` that
+//! makes the absent-binary case honest on Unix is exactly what breaks the
+//! present-binary case on Windows. Left open deliberately rather than papered
+//! over with a test that only appears to cover it; closing it needs a real
+//! Windows runner to iterate against, which the CI matrix provides.
+
+mod common;
+
+#[cfg(unix)]
+use std::path::Path;
+#[cfg(unix)]
+use std::process::Command;
+
+#[cfg(unix)]
+use chrono::Utc;
+
+#[cfg(unix)]
+use common::ISOLATE_ENV;
+#[cfg(unix)]
+use shutdown_timer::backend::{
+    Armed, CommandError, ErrorKind, Plan, ShutdownBackend, SystemBackend,
+};
+
+#[cfg(unix)]
+fn make_plan(argv: &[&str]) -> Plan {
+    let now = Utc::now().fixed_offset();
+    Plan {
+        argv: argv.iter().map(|s| s.to_string()).collect(),
+        requested_at: now,
+        effective_at: now,
+    }
+}
+
+/// Runs `child_dir`'s isolated re-launch of `current_exe --exact test_name`
+/// with the given extra environment variables (`PATH` is always exactly
+/// `child_dir`, never `child_dir` prepended to the real `PATH`), and returns
+/// the child's output. Panics with the child's stderr if it did not exit 0,
+/// so a failed in-child assertion is visible in the parent's test output.
+#[cfg(unix)]
+fn run_isolated(
+    test_name: &str,
+    child_dir: &Path,
+    extra_env: &[(&str, &str)],
+) -> std::process::Output {
+    let mut cmd = Command::new(std::env::current_exe().expect("current_exe"));
+    cmd.args(["--exact", test_name])
+        .env("PATH", child_dir) // ONLY the fake dir -- never prepended to the real PATH.
+        .env(ISOLATE_ENV, "1");
+    for (key, value) in extra_env {
+        cmd.env(key, value);
+    }
+    let output = cmd.output().expect("spawn isolated child");
+    assert!(
+        output.status.success(),
+        "isolated child for {test_name} failed:\nstdout: {}\nstderr: {}",
+        String::from_utf8_lossy(&output.stdout),
+        String::from_utf8_lossy(&output.stderr)
+    );
+    output
+}
+
+#[cfg(unix)]
+#[test]
+fn schedule_runs_the_planned_argv_and_reports_success() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let plan = make_plan(&["shutdown", "-h", "+5"]);
+        let mut backend = SystemBackend;
+        let result = backend.schedule(&plan);
+        assert!(
+            result.is_ok(),
+            "expected a successful schedule, got {result:?}"
+        );
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    let log = dir.path().join("log");
+
+    run_isolated(
+        "schedule_runs_the_planned_argv_and_reports_success",
+        dir.path(),
+        &[("FAKE_LOG", log.to_str().unwrap()), ("FAKE_EXIT", "0")],
+    );
+
+    assert_eq!(
+        std::fs::read_to_string(&log).unwrap(),
+        "-h\n+5\n",
+        "the fake shutdown must have received exactly the planned argv tail"
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn schedule_reports_command_failed_for_a_nonzero_exit() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let plan = make_plan(&["shutdown", "-h", "+5"]);
+        let mut backend = SystemBackend;
+        match backend.schedule(&plan) {
+            Err(CommandError {
+                kind: ErrorKind::CommandFailed,
+                status: Some(7),
+                stderr,
+                ..
+            }) => {
+                assert!(
+                    stderr.contains("Device or resource busy"),
+                    "expected the real stderr text to be carried, got {stderr:?}"
+                );
+            }
+            other => panic!("expected CommandFailed with status 7, got {other:?}"),
+        }
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    let log = dir.path().join("log");
+
+    run_isolated(
+        "schedule_reports_command_failed_for_a_nonzero_exit",
+        dir.path(),
+        &[
+            ("FAKE_LOG", log.to_str().unwrap()),
+            ("FAKE_EXIT", "7"),
+            ("FAKE_STDERR", "Device or resource busy"),
+        ],
+    );
+
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "-h\n+5\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn schedule_reports_command_not_found_when_shutdown_is_absent_from_path() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let plan = make_plan(&["shutdown", "-h", "+5"]);
+        let mut backend = SystemBackend;
+        match backend.schedule(&plan) {
+            Err(CommandError {
+                kind: ErrorKind::CommandNotFound,
+                ..
+            }) => {}
+            other => panic!("expected CommandNotFound, got {other:?}"),
+        }
+        return;
+    }
+
+    // An isolated, genuinely empty directory: no fake binary is written into
+    // it at all, so `Command::new("shutdown")` cannot find anything --
+    // neither the fake nor (because PATH holds only this directory) the
+    // real system `shutdown`.
+    let dir = tempfile::tempdir().unwrap();
+
+    run_isolated(
+        "schedule_reports_command_not_found_when_shutdown_is_absent_from_path",
+        dir.path(),
+        &[],
+    );
+}
+
+#[cfg(unix)]
+#[test]
+fn cancel_runs_the_plan_cancel_argv_and_reports_success() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let mut backend = SystemBackend;
+        let result = backend.cancel(Armed::os_held());
+        assert!(
+            result.is_ok(),
+            "expected a successful cancel, got {result:?}"
+        );
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    let log = dir.path().join("log");
+
+    run_isolated(
+        "cancel_runs_the_plan_cancel_argv_and_reports_success",
+        dir.path(),
+        &[("FAKE_LOG", log.to_str().unwrap()), ("FAKE_EXIT", "0")],
+    );
+
+    // Linux's plan_cancel() argv tail, per SPEC.md section 7 / golden.rs.
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "-c\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn cancel_reports_command_failed_for_a_nonzero_exit() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let mut backend = SystemBackend;
+        match backend.cancel(Armed::os_held()) {
+            Err(CommandError {
+                kind: ErrorKind::CommandFailed,
+                status: Some(1),
+                stderr,
+                ..
+            }) => {
+                assert!(stderr.contains("nothing scheduled"));
+            }
+            other => panic!("expected CommandFailed with status 1, got {other:?}"),
+        }
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    let log = dir.path().join("log");
+
+    run_isolated(
+        "cancel_reports_command_failed_for_a_nonzero_exit",
+        dir.path(),
+        &[
+            ("FAKE_LOG", log.to_str().unwrap()),
+            ("FAKE_EXIT", "1"),
+            ("FAKE_STDERR", "nothing scheduled"),
+        ],
+    );
+
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "-c\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn immediate_runs_the_plan_immediate_argv_and_reports_success() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let mut backend = SystemBackend;
+        let result = backend.immediate();
+        assert!(
+            result.is_ok(),
+            "expected a successful immediate shutdown, got {result:?}"
+        );
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    let log = dir.path().join("log");
+
+    run_isolated(
+        "immediate_runs_the_plan_immediate_argv_and_reports_success",
+        dir.path(),
+        &[("FAKE_LOG", log.to_str().unwrap()), ("FAKE_EXIT", "0")],
+    );
+
+    // Linux's plan_immediate() argv tail, per SPEC.md section 7 / golden.rs.
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "-h\nnow\n");
+}
+
+#[cfg(unix)]
+#[test]
+fn immediate_reports_command_failed_for_a_nonzero_exit() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let mut backend = SystemBackend;
+        match backend.immediate() {
+            Err(CommandError {
+                kind: ErrorKind::CommandFailed,
+                status: Some(1),
+                stderr,
+                ..
+            }) => {
+                assert!(stderr.contains("Device or resource busy"));
+            }
+            other => panic!("expected CommandFailed with status 1, got {other:?}"),
+        }
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    let log = dir.path().join("log");
+
+    run_isolated(
+        "immediate_reports_command_failed_for_a_nonzero_exit",
+        dir.path(),
+        &[
+            ("FAKE_LOG", log.to_str().unwrap()),
+            ("FAKE_EXIT", "1"),
+            ("FAKE_STDERR", "Device or resource busy"),
+        ],
+    );
+
+    assert_eq!(std::fs::read_to_string(&log).unwrap(), "-h\nnow\n");
+}
+
+// --- The second immediate-shutdown route (macOS's AppleScript fallback) ---
+//
+// `SystemBackend::platform()` returns `Platform::HOST`, fixed at compile time
+// to the target this binary was built for (see `Platform::HOST`'s doc
+// comment: deliberately no runtime override, so there is no path left to
+// silently pick the wrong platform). On this Linux build that is always
+// `Platform::Linux`, for which `plan_immediate_fallback` returns `None` --
+// so the two tests that actually drive `SystemBackend` through the
+// osascript retry are `#[cfg(target_os = "macos")]` and cannot be exercised
+// (compiled or run) from this container. They are verified to type-check
+// against the real `x86_64-apple-darwin` std via
+// `cargo check --target x86_64-apple-darwin --tests`, but "red" for them can
+// only be confirmed on macOS. See the accompanying report for detail.
+
+/// Portable safety net, not gated to macOS: a correct implementation must
+/// never spawn the second route once the first command already succeeded,
+/// on *any* platform. On Windows and Linux this holds trivially because
+/// `plan_immediate_fallback` returns `None` there regardless of success or
+/// failure (already covered by the pure tests in `state_machine.rs`); on
+/// macOS it is not trivial at all, since that is exactly the platform where
+/// a spurious `osascript` call would otherwise go unnoticed. Written to run
+/// everywhere so the same assertion also protects macOS once this suite runs
+/// there.
+#[cfg(unix)]
+#[test]
+fn immediate_never_spawns_a_second_route_when_the_first_succeeds() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let mut backend = SystemBackend;
+        let result = backend.immediate();
+        assert!(
+            result.is_ok(),
+            "expected a successful immediate shutdown, got {result:?}"
+        );
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    common::write_fake_executable(dir.path(), "osascript", "FAKE_OSASCRIPT");
+    let shutdown_log = dir.path().join("log");
+    let osascript_log = dir.path().join("osascript_log");
+
+    run_isolated(
+        "immediate_never_spawns_a_second_route_when_the_first_succeeds",
+        dir.path(),
+        &[
+            ("FAKE_LOG", shutdown_log.to_str().unwrap()),
+            ("FAKE_EXIT", "0"),
+            ("FAKE_OSASCRIPT_LOG", osascript_log.to_str().unwrap()),
+            ("FAKE_OSASCRIPT_EXIT", "0"),
+        ],
+    );
+
+    assert_eq!(std::fs::read_to_string(&shutdown_log).unwrap(), "-h\nnow\n");
+    assert!(
+        !osascript_log.exists(),
+        "osascript must never run when the first command already succeeded, but its log exists"
+    );
+}
+
+/// API.md `ShutdownBackend::immediate`: "Where `plan_immediate_fallback`
+/// offers a second route, it is tried after the first fails." macOS-only:
+/// this is the platform where a second route exists at all.
+#[cfg(target_os = "macos")]
+#[test]
+fn immediate_tries_the_second_route_after_the_first_fails_and_reports_success() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let mut backend = SystemBackend;
+        let result = backend.immediate();
+        assert!(
+            result.is_ok(),
+            "the AppleScript route succeeded and must make immediate() report success, got {result:?}"
+        );
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    common::write_fake_executable(dir.path(), "osascript", "FAKE_OSASCRIPT");
+    let shutdown_log = dir.path().join("log");
+    let osascript_log = dir.path().join("osascript_log");
+
+    run_isolated(
+        "immediate_tries_the_second_route_after_the_first_fails_and_reports_success",
+        dir.path(),
+        &[
+            ("FAKE_LOG", shutdown_log.to_str().unwrap()),
+            ("FAKE_EXIT", "1"),
+            ("FAKE_STDERR", "not privileged"),
+            ("FAKE_OSASCRIPT_LOG", osascript_log.to_str().unwrap()),
+            ("FAKE_OSASCRIPT_EXIT", "0"),
+        ],
+    );
+
+    assert_eq!(std::fs::read_to_string(&shutdown_log).unwrap(), "-h\nnow\n");
+    assert_eq!(
+        std::fs::read_to_string(&osascript_log).unwrap(),
+        "-e\ntell application \"System Events\" to shut down\n"
+    );
+}
+
+/// API.md `ShutdownBackend::immediate`: "The error reported is the *first*
+/// command's ... A failure of the second route is reported too, never
+/// swallowed, but it does not replace the first." A test that would pass
+/// whichever argv ended up in the error is not testing this: the assertion
+/// below fails if the reported argv is osascript's instead of shutdown's.
+#[cfg(target_os = "macos")]
+#[test]
+fn immediate_reports_the_first_commands_error_when_both_routes_fail() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let mut backend = SystemBackend;
+        match backend.immediate() {
+            Err(CommandError { argv, stderr, .. }) => {
+                assert_eq!(
+                    argv,
+                    vec!["shutdown".to_string(), "-h".to_string(), "now".to_string()],
+                    "the reported error must carry the FIRST command's argv (shutdown), not osascript's"
+                );
+                assert!(
+                    stderr.contains("not privileged"),
+                    "the reported error must carry the first command's stderr, got {stderr:?}"
+                );
+            }
+            other => panic!("expected an Err carrying shutdown's failure, got {other:?}"),
+        }
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    common::write_fake_executable(dir.path(), "osascript", "FAKE_OSASCRIPT");
+    let shutdown_log = dir.path().join("log");
+    let osascript_log = dir.path().join("osascript_log");
+
+    run_isolated(
+        "immediate_reports_the_first_commands_error_when_both_routes_fail",
+        dir.path(),
+        &[
+            ("FAKE_LOG", shutdown_log.to_str().unwrap()),
+            ("FAKE_EXIT", "1"),
+            ("FAKE_STDERR", "not privileged"),
+            ("FAKE_OSASCRIPT_LOG", osascript_log.to_str().unwrap()),
+            ("FAKE_OSASCRIPT_EXIT", "1"),
+            ("FAKE_OSASCRIPT_STDERR", "AppleScript could not shut down"),
+        ],
+    );
+
+    // Both must have actually run -- otherwise "the error carries the first
+    // command's argv" would be true vacuously, because the second was never
+    // attempted at all.
+    assert_eq!(std::fs::read_to_string(&shutdown_log).unwrap(), "-h\nnow\n");
+    assert_eq!(
+        std::fs::read_to_string(&osascript_log).unwrap(),
+        "-e\ntell application \"System Events\" to shut down\n"
+    );
+}
