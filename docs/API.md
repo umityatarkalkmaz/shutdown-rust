@@ -248,26 +248,33 @@ pub fn classify(_platform: Platform, _status: Option<i32>, _stderr: &str) -> Err
 /// nothing to keep, but on macOS the pending shutdown *is* a live child
 /// process: cancelling means terminating that specific child, not signalling
 /// every process on the machine called `shutdown` as the original does.
+///
+/// Both constructors are public because a test's fake backend has to return
+/// one, and a fake that cannot be built is a state machine that cannot be
+/// tested.
 #[derive(Debug)]
-pub struct Armed(pub(crate) ArmedInner);
-
-#[derive(Debug)]
-pub(crate) enum ArmedInner {
-    /// The operating system holds the deadline.
-    OsHeld,
-    /// A live child process holds it; cancelling kills this one.
-    Child(std::process::Child),
-}
+pub struct Armed(Option<std::process::Child>);
 
 impl Armed {
+    /// The operating system holds the deadline; there is nothing to keep.
+    pub fn os_held() -> Self {
+        Armed(None)
+    }
+
+    /// A live child process holds the deadline and cancelling means killing it.
+    pub fn holding(child: std::process::Child) -> Self {
+        Armed(Some(child))
+    }
+
     /// The process id of the pending shutdown, where one exists. Used to tell
     /// a macOS user how to call the shutdown off after closing the window,
     /// with the actual number rather than instructions to go looking for it.
     pub fn pid(&self) -> Option<u32> {
-        match &self.0 {
-            ArmedInner::OsHeld => None,
-            ArmedInner::Child(child) => Some(child.id()),
-        }
+        self.0.as_ref().map(std::process::Child::id)
+    }
+
+    pub(crate) fn into_child(self) -> Option<std::process::Child> {
+        self.0
     }
 }
 
