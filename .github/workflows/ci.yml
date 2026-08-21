@@ -59,7 +59,7 @@ jobs:
           - os: windows-latest
             min_tests: 50
           - os: macos-latest
-            min_tests: 61
+            min_tests: 58
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 

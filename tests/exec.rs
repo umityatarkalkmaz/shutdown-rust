@@ -8,6 +8,13 @@
 //! Unix-only: the fake binary is a shell script. Gated per test rather than
 //! silently skipped for the whole file elsewhere, per the brief.
 //!
+//! Scheduling and cancelling are gated tighter still, to Linux and to macOS
+//! separately, because `SystemBackend` genuinely differs in *shape* between
+//! them: Linux runs the command to completion and cancels with another command,
+//! while macOS spawns a child that stays alive until the deadline and cancels
+//! by killing it. A `#[cfg(unix)]` test cannot describe both, and one written
+//! for Linux quietly asserting nothing on macOS would be worse than no test.
+//!
 //! KNOWN GAP -- Windows. Nothing in this file runs on Windows, so
 //! `SystemBackend`'s execution path is unverified on the platform this
 //! application is most likely to be used on. The technique does not port for
@@ -31,9 +38,12 @@ use chrono::Utc;
 #[cfg(unix)]
 use common::ISOLATE_ENV;
 #[cfg(unix)]
-use shutdown_timer::backend::{
-    Armed, CommandError, ErrorKind, Plan, ShutdownBackend, SystemBackend,
-};
+use shutdown_timer::backend::{CommandError, ErrorKind, Plan, ShutdownBackend, SystemBackend};
+// Only the Linux cancel tests construct one: on macOS an `Armed` comes back
+// from `schedule` holding the real child, and fabricating one would be
+// describing a state the platform never produces.
+#[cfg(target_os = "linux")]
+use shutdown_timer::backend::Armed;
 
 #[cfg(unix)]
 fn make_plan(argv: &[&str]) -> Plan {
@@ -73,7 +83,7 @@ fn run_isolated(
     output
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn schedule_runs_the_planned_argv_and_reports_success() {
     if std::env::var_os(ISOLATE_ENV).is_some() {
@@ -104,7 +114,7 @@ fn schedule_runs_the_planned_argv_and_reports_success() {
     );
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn schedule_reports_command_failed_for_a_nonzero_exit() {
     if std::env::var_os(ISOLATE_ENV).is_some() {
@@ -173,7 +183,7 @@ fn schedule_reports_command_not_found_when_shutdown_is_absent_from_path() {
     );
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn cancel_runs_the_plan_cancel_argv_and_reports_success() {
     if std::env::var_os(ISOLATE_ENV).is_some() {
@@ -200,7 +210,7 @@ fn cancel_runs_the_plan_cancel_argv_and_reports_success() {
     assert_eq!(std::fs::read_to_string(&log).unwrap(), "-c\n");
 }
 
-#[cfg(unix)]
+#[cfg(target_os = "linux")]
 #[test]
 fn cancel_reports_command_failed_for_a_nonzero_exit() {
     if std::env::var_os(ISOLATE_ENV).is_some() {
@@ -454,4 +464,77 @@ fn immediate_reports_the_first_commands_error_when_both_routes_fail() {
         std::fs::read_to_string(&osascript_log).unwrap(),
         "-e\ntell application \"System Events\" to shut down\n"
     );
+}
+
+/// macOS keeps the scheduled shutdown as a live child process -- SPEC.md
+/// section 7, "Long-lived process". This is the half of scheduling that the
+/// Linux tests above cannot describe: nothing is run to completion, and the
+/// evidence of success is a process that is still there afterwards.
+#[cfg(target_os = "macos")]
+#[test]
+fn schedule_keeps_the_spawned_child_alive_on_macos() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let plan = make_plan(&["shutdown", "-h", "23:59"]);
+        let mut backend = SystemBackend;
+        let armed = backend
+            .schedule(&plan)
+            .expect("spawning the fake must succeed");
+        let pid = armed
+            .pid()
+            .expect("macOS holds the pending shutdown as a child, so a pid must exist");
+
+        // Still running: `kill -0` succeeds only for a live process. If
+        // `schedule` had waited for the command, this fake would have slept
+        // out its full life before returning and the test would never reach
+        // here at all.
+        let alive = Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .status()
+            .expect("run kill -0");
+        assert!(
+            alive.success(),
+            "the spawned shutdown child ({pid}) is not running"
+        );
+
+        // Cancelling it must actually end it.
+        backend.cancel(armed).expect("cancelling kills the child");
+        let still_alive = Command::new("kill")
+            .args(["-0", &pid.to_string()])
+            .status()
+            .expect("run kill -0");
+        assert!(
+            !still_alive.success(),
+            "the child ({pid}) survived cancellation, so the shutdown is still pending"
+        );
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    write_sleeping_fake_shutdown(dir.path());
+    run_isolated(
+        "schedule_keeps_the_spawned_child_alive_on_macos",
+        dir.path(),
+        &[("FAKE_LOG", "/dev/null")],
+    );
+}
+
+/// A fake `shutdown` that stays alive the way BSD's does, rather than exiting
+/// immediately. Local to this test: every other fake here is expected to
+/// return, and one that sleeps would hang them.
+#[cfg(target_os = "macos")]
+fn write_sleeping_fake_shutdown(dir: &Path) {
+    use std::io::Write;
+    use std::os::unix::fs::PermissionsExt;
+
+    let path = dir.join("shutdown");
+    let mut file = std::fs::File::create(&path).expect("create sleeping fake shutdown");
+    writeln!(file, "#!/bin/sh").unwrap();
+    writeln!(file, "printf '%s\\n' \"$@\" >> \"$FAKE_LOG\"").unwrap();
+    // Long enough that the test finishes first, short enough that a leaked
+    // child cannot outlive the CI job.
+    writeln!(file, "sleep 60").unwrap();
+    file.flush().unwrap();
+    drop(file);
+    std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
+        .expect("chmod sleeping fake shutdown");
 }

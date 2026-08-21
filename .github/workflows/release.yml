@@ -29,7 +29,7 @@ jobs:
           - os: macos-latest
             asset: shutdown-timer
             release_name: shutdown-rust-macos.tar.gz
-            min_tests: 61
+            min_tests: 58
           - os: windows-latest
             asset: shutdown-timer.exe
             release_name: shutdown-rust-windows.zip
