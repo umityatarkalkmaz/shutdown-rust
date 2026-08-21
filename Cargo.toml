@@ -1,0 +1,50 @@
+[package]
+name = "shutdown-timer"
+version = "0.1.0"
+edition = "2024"
+description = "Windows, Linux ve macOS icin modern kapanma zamanlayicisi"
+license = "MIT"
+repository = "https://github.com/umityatarkalkmaz/shutdown-rust"
+
+[lints.rust]
+# The port talks to the operating system only through `std::process::Command`
+# and safe `std` extension traits (`CommandExt::creation_flags` on Windows,
+# `Child::kill` elsewhere), so nothing here needs to opt out of the checks.
+unsafe_code = "forbid"
+
+[profile.release]
+lto = true
+codegen-units = 1
+strip = true
+
+[dependencies]
+# Local time zone resolution, and specifically `LocalResult`: it is the only
+# thing in the dependency tree that can tell a nonexistent local time (the hour
+# skipped when clocks go forward) from an ambiguous one (the hour that repeats
+# when they go back). The spec requires the two to be handled differently, so
+# hand-rolled time-of-day arithmetic -- what the Python original does -- cannot
+# express this.
+chrono = { version = "0.4.45", default-features = false, features = ["clock", "std"] }
+# Defaults off for the same reason as 7DaysToBackup-rust: eframe's default
+# renderer is `wgpu`, which drags in wgpu-core, wgpu-hal and naga. This window
+# is 400x400 with three buttons and a label.
+eframe = { version = "0.36.1", default-features = false, features = [
+    "accesskit",
+    "glow",
+    "wayland",
+    "x11",
+] }
+egui = { version = "0.36.1", default-features = false }
+# `default_fonts` would embed four fonts and keep all of them alive. Only one
+# proportional face is ever drawn.
+epaint_default_fonts = "0.36.1"
+env_logger = { version = "0.11.8", default-features = false }
+log = "0.4.33"
+thiserror = "2.0.20"
+
+[dev-dependencies]
+# Drives the UI through the accesskit tree, so the state machine -- armed,
+# firing, the cancel button's enabled state -- is testable without a display
+# and without rendering a single pixel.
+egui_kittest = { version = "0.36.1", features = ["eframe"] }
+tempfile = "3.27.0"

@@ -1,0 +1,86 @@
+name: CI
+
+on:
+  # Pull requests only. A push to main triggers release.yml, which runs the same
+  # matrix before it builds; having both on push meant two sets of test jobs for
+  # one commit.
+  pull_request:
+    branches: [ "main" ]
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  # Floor for the total number of tests that must run. Raised as suites land;
+  # never lowered without saying which tests went away and why. This is what
+  # turns "the suite silently stopped running" from a green build into a red
+  # one -- `cargo test` on a crate with no tests at all exits 0 and prints
+  # "0 passed", which is how an untested tree got released once before.
+  MIN_TESTS: 1
+
+jobs:
+  lint:
+    name: Format and lint
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # eframe links against these; `clippy --all-targets` compiles the binary
+      # target too, so they are needed even though no window is ever opened.
+      - name: Install system dependencies
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libgl1-mesa-dev
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --all-targets -- -D warnings
+
+  test:
+    name: Test on ${{ matrix.os }}
+    runs-on: ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-latest, macos-latest]
+    steps:
+      - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Install system dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends \
+            libxkbcommon-dev libxkbcommon-x11-dev libwayland-dev libgl1-mesa-dev
+
+      - uses: Swatinem/rust-cache@6323deb102c322ba6fcbdcafc7e3dddab59af2b6 # v2
+
+      # All three platforms, because the command each one builds is different in
+      # shape, not just in arguments. Command construction is a pure function so
+      # every platform's argv is checked everywhere, but only the real runner
+      # proves the execution path against that platform's own `shutdown`.
+      #
+      # Piped into a file rather than `tee /dev/stderr`: that path is unreliable
+      # under Windows' Git Bash and fails the step without ever showing why.
+      # `shell: bash` runs with `-o pipefail`, so a failing `cargo test` still
+      # fails the step despite the pipe.
+      - name: Test
+        shell: bash
+        run: |
+          cargo test --no-fail-fast 2>&1 | tee test-output.txt
+          # awk, not `paste | bc`: `bc` is not installed on the Windows or
+          # macOS runners, and a guard that cannot run is not a guard.
+          total=$(grep -oE '[0-9]+ passed' test-output.txt \
+                  | awk '{ sum += $1 } END { print sum + 0 }')
+          echo "tests passed: $total (floor: $MIN_TESTS)"
+          if [ "$total" -lt "$MIN_TESTS" ]; then
+            echo "::error::only $total tests ran, floor is $MIN_TESTS -- refusing to treat an untested tree as passing"
+            exit 1
+          fi
