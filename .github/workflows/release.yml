@@ -25,15 +25,15 @@ jobs:
           - os: ubuntu-latest
             asset: shutdown-timer
             release_name: shutdown-rust-linux.tar.gz
-            min_tests: 59
+            min_tests: 74
           - os: macos-latest
             asset: shutdown-timer
             release_name: shutdown-rust-macos.tar.gz
-            min_tests: 58
+            min_tests: 73
           - os: windows-latest
             asset: shutdown-timer.exe
             release_name: shutdown-rust-windows.zip
-            min_tests: 50
+            min_tests: 65
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
