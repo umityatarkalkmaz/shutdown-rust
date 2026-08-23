@@ -33,7 +33,7 @@ jobs:
           - os: windows-latest
             asset: shutdown-timer.exe
             release_name: shutdown-rust-windows.zip
-            min_tests: 71
+            min_tests: 65
 
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4

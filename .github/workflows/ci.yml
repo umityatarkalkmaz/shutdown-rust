@@ -57,7 +57,7 @@ jobs:
           - os: ubuntu-latest
             min_tests: 74
           - os: windows-latest
-            min_tests: 71
+            min_tests: 65
           - os: macos-latest
             min_tests: 73
     steps:

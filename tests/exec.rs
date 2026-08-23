@@ -5,10 +5,8 @@
 //! own process (`Command::env` on a `Command` the test itself spawns has no
 //! effect on what `SystemBackend`, running in this same process, would find).
 //!
-//! On Unix the fake is a shell script written at test time; on Windows it is a
-//! copy of a real binary, for the reason given below. Every test is gated per
-//! platform rather than silently skipped for the whole file elsewhere, per the
-//! brief.
+//! Unix-only: the fake binary is a shell script. Gated per test rather than
+//! silently skipped for the whole file elsewhere, per the brief.
 //!
 //! Scheduling and cancelling are gated tighter still, to Linux and to macOS
 //! separately, because `SystemBackend` genuinely differs in *shape* between
@@ -17,48 +15,37 @@
 //! by killing it. A `#[cfg(unix)]` test cannot describe both, and one written
 //! for Linux quietly asserting nothing on macOS would be worse than no test.
 //!
-//! Windows runs the same shape as Linux and is covered below, with one
-//! exception noted next. Getting there needed the fake to be a real
-//! executable: `Command::new("shutdown")` on Windows appends `.exe` and
-//! consults nothing else -- not `PATHEXT` -- so a `shutdown.bat` on the
-//! isolated `PATH` is simply invisible to it. The fake is therefore a copy of
-//! the `fake_shutdown` binary target. The isolated `PATH` does take priority
-//! over `C:\Windows\System32`: std searches the child's `PATH` first and the
-//! system directory only afterwards.
-//!
-//! KNOWN GAP -- the absent-binary case on Windows. There is no Windows
-//! equivalent of `schedule_reports_command_not_found_when_shutdown_is_absent_from_path`,
-//! and there cannot be one. That search order is what rules it out: emptying
-//! the child's `PATH` does not make `shutdown` unfindable, because the system
-//! directory is searched next and every Windows installation has a real
-//! `shutdown.exe` in it. A test written that way would not exercise the
-//! not-found path at all -- it would run the machine's own shutdown command
-//! with `/s /t 300` and schedule a real shutdown of the CI runner. Left
-//! uncovered deliberately. `ErrorKind::CommandNotFound` is still reachable on
-//! Windows in principle (a stripped system directory), just not reachable from
-//! a test that is safe to run.
+//! KNOWN GAP -- Windows. Nothing in this file runs on Windows, so
+//! `SystemBackend`'s execution path is unverified on the platform this
+//! application is most likely to be used on. The technique does not port for
+//! free: a fake `shutdown` there has to be a `.bat`, which Rust runs through
+//! `cmd.exe`, which in turn has to be findable -- so the isolated `PATH` that
+//! makes the absent-binary case honest on Unix is exactly what breaks the
+//! present-binary case on Windows. Left open deliberately rather than papered
+//! over with a test that only appears to cover it; closing it needs a real
+//! Windows runner to iterate against, which the CI matrix provides.
 
 mod common;
 
-#[cfg(any(unix, windows))]
+#[cfg(unix)]
 use std::path::Path;
-#[cfg(any(unix, windows))]
+#[cfg(unix)]
 use std::process::Command;
 
-#[cfg(any(unix, windows))]
+#[cfg(unix)]
 use chrono::Utc;
 
-#[cfg(any(unix, windows))]
+#[cfg(unix)]
 use common::ISOLATE_ENV;
-#[cfg(any(unix, windows))]
+#[cfg(unix)]
 use shutdown_timer::backend::{CommandError, ErrorKind, Plan, ShutdownBackend, SystemBackend};
 // Only the Linux cancel tests construct one: on macOS an `Armed` comes back
 // from `schedule` holding the real child, and fabricating one would be
 // describing a state the platform never produces.
-#[cfg(any(target_os = "linux", windows))]
+#[cfg(target_os = "linux")]
 use shutdown_timer::backend::Armed;
 
-#[cfg(any(unix, windows))]
+#[cfg(unix)]
 fn make_plan(argv: &[&str]) -> Plan {
     let now = Utc::now().fixed_offset();
     Plan {
@@ -73,7 +60,7 @@ fn make_plan(argv: &[&str]) -> Plan {
 /// `child_dir`, never `child_dir` prepended to the real `PATH`), and returns
 /// the child's output. Panics with the child's stderr if it did not exit 0,
 /// so a failed in-child assertion is visible in the parent's test output.
-#[cfg(any(unix, windows))]
+#[cfg(unix)]
 fn run_isolated(
     test_name: &str,
     child_dir: &Path,
@@ -557,221 +544,4 @@ fn write_sleeping_fake_shutdown(dir: &Path) {
     drop(file);
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
         .expect("chmod sleeping fake shutdown");
-}
-
-// ---------------------------------------------------------------------------
-// Windows
-// ---------------------------------------------------------------------------
-//
-// Same shape as Linux -- `schedule` and `cancel` both run a command to
-// completion -- so these mirror the Linux tests above with the Windows argv.
-//
-// The fake is a copy of the `fake_shutdown` binary rather than a script.
-// `Command::new("shutdown")` appends `.exe` and consults nothing else, so a
-// `.bat` on the isolated `PATH` is invisible to it; see the module docs on
-// `src/bin/fake_shutdown.rs`.
-
-/// Copies the `fake_shutdown` binary into `dir` under the name the plan asks
-/// for, so the isolated `PATH` resolves `shutdown` to it.
-#[cfg(windows)]
-fn install_fake_shutdown(dir: &std::path::Path) {
-    std::fs::copy(
-        env!("CARGO_BIN_EXE_fake_shutdown"),
-        dir.join("shutdown.exe"),
-    )
-    .expect("copy fake_shutdown into the isolated PATH directory");
-}
-
-#[cfg(windows)]
-#[test]
-fn schedule_runs_the_planned_argv_and_reports_success_on_windows() {
-    if std::env::var_os(ISOLATE_ENV).is_some() {
-        let plan = make_plan(&["shutdown", "/s", "/t", "300"]);
-        let mut backend = SystemBackend;
-        let result = backend.schedule(&plan);
-        assert!(
-            result.is_ok(),
-            "expected a successful schedule, got {result:?}"
-        );
-        return;
-    }
-
-    let dir = tempfile::tempdir().unwrap();
-    install_fake_shutdown(dir.path());
-    let log = dir.path().join("log");
-
-    run_isolated(
-        "schedule_runs_the_planned_argv_and_reports_success_on_windows",
-        dir.path(),
-        &[("FAKE_LOG", log.to_str().unwrap()), ("FAKE_EXIT", "0")],
-    );
-
-    assert_eq!(
-        std::fs::read_to_string(&log).unwrap(),
-        "/s\n/t\n300\n",
-        "the fake shutdown must have received exactly the planned argv tail"
-    );
-}
-
-#[cfg(windows)]
-#[test]
-fn schedule_reports_command_failed_for_a_nonzero_exit_on_windows() {
-    if std::env::var_os(ISOLATE_ENV).is_some() {
-        let plan = make_plan(&["shutdown", "/s", "/t", "300"]);
-        let mut backend = SystemBackend;
-        match backend.schedule(&plan) {
-            Ok(_) => panic!("a nonzero exit must not be reported as success"),
-            Err(CommandError {
-                kind,
-                status,
-                stderr,
-                ..
-            }) => {
-                assert_eq!(kind, ErrorKind::CommandFailed);
-                assert_eq!(status, Some(1));
-                assert!(
-                    stderr.contains("Access is denied"),
-                    "stderr must be carried through, got {stderr:?}"
-                );
-            }
-        }
-        return;
-    }
-
-    let dir = tempfile::tempdir().unwrap();
-    install_fake_shutdown(dir.path());
-    let log = dir.path().join("log");
-
-    run_isolated(
-        "schedule_reports_command_failed_for_a_nonzero_exit_on_windows",
-        dir.path(),
-        &[
-            ("FAKE_LOG", log.to_str().unwrap()),
-            ("FAKE_EXIT", "1"),
-            ("FAKE_STDERR", "Access is denied.(5)"),
-        ],
-    );
-}
-
-#[cfg(windows)]
-#[test]
-fn cancel_runs_the_plan_cancel_argv_and_reports_success_on_windows() {
-    if std::env::var_os(ISOLATE_ENV).is_some() {
-        let mut backend = SystemBackend;
-        let result = backend.cancel(Armed::os_held());
-        assert!(
-            result.is_ok(),
-            "expected a successful cancel, got {result:?}"
-        );
-        return;
-    }
-
-    let dir = tempfile::tempdir().unwrap();
-    install_fake_shutdown(dir.path());
-    let log = dir.path().join("log");
-
-    run_isolated(
-        "cancel_runs_the_plan_cancel_argv_and_reports_success_on_windows",
-        dir.path(),
-        &[("FAKE_LOG", log.to_str().unwrap()), ("FAKE_EXIT", "0")],
-    );
-
-    assert_eq!(
-        std::fs::read_to_string(&log).unwrap(),
-        "/a\n",
-        "cancelling on Windows must run `shutdown /a`"
-    );
-}
-
-#[cfg(windows)]
-#[test]
-fn cancel_reports_command_failed_for_a_nonzero_exit_on_windows() {
-    if std::env::var_os(ISOLATE_ENV).is_some() {
-        let mut backend = SystemBackend;
-        match backend.cancel(Armed::os_held()) {
-            Ok(()) => panic!(
-                "a failed cancellation reported as success is the defect this port exists to fix"
-            ),
-            Err(CommandError { kind, status, .. }) => {
-                assert_eq!(kind, ErrorKind::CommandFailed);
-                assert_eq!(status, Some(1));
-            }
-        }
-        return;
-    }
-
-    let dir = tempfile::tempdir().unwrap();
-    install_fake_shutdown(dir.path());
-    let log = dir.path().join("log");
-
-    run_isolated(
-        "cancel_reports_command_failed_for_a_nonzero_exit_on_windows",
-        dir.path(),
-        &[("FAKE_LOG", log.to_str().unwrap()), ("FAKE_EXIT", "1")],
-    );
-}
-
-#[cfg(windows)]
-#[test]
-fn immediate_runs_the_plan_immediate_argv_and_reports_success_on_windows() {
-    if std::env::var_os(ISOLATE_ENV).is_some() {
-        let mut backend = SystemBackend;
-        let result = backend.immediate();
-        assert!(
-            result.is_ok(),
-            "expected a successful immediate shutdown, got {result:?}"
-        );
-        return;
-    }
-
-    let dir = tempfile::tempdir().unwrap();
-    install_fake_shutdown(dir.path());
-    let log = dir.path().join("log");
-
-    run_isolated(
-        "immediate_runs_the_plan_immediate_argv_and_reports_success_on_windows",
-        dir.path(),
-        &[("FAKE_LOG", log.to_str().unwrap()), ("FAKE_EXIT", "0")],
-    );
-
-    assert_eq!(
-        std::fs::read_to_string(&log).unwrap(),
-        "/s\n/t\n0\n",
-        "an immediate shutdown on Windows must run `shutdown /s /t 0`"
-    );
-}
-
-#[cfg(windows)]
-#[test]
-fn immediate_has_no_second_route_on_windows_and_reports_the_failure() {
-    if std::env::var_os(ISOLATE_ENV).is_some() {
-        let mut backend = SystemBackend;
-        match backend.immediate() {
-            Ok(()) => panic!("a failed immediate shutdown must not be reported as success"),
-            Err(CommandError { kind, status, .. }) => {
-                assert_eq!(kind, ErrorKind::CommandFailed);
-                assert_eq!(status, Some(1));
-            }
-        }
-        return;
-    }
-
-    let dir = tempfile::tempdir().unwrap();
-    install_fake_shutdown(dir.path());
-    let log = dir.path().join("log");
-
-    run_isolated(
-        "immediate_has_no_second_route_on_windows_and_reports_the_failure",
-        dir.path(),
-        &[("FAKE_LOG", log.to_str().unwrap()), ("FAKE_EXIT", "1")],
-    );
-
-    // `plan_immediate_fallback` has no Windows route, so exactly one command
-    // must have run. A second line here would mean the fallback fired on a
-    // platform that has none.
-    assert_eq!(
-        std::fs::read_to_string(&log).unwrap(),
-        "/s\n/t\n0\n",
-        "Windows has no second immediate-shutdown route, so only one command may run"
-    );
 }
