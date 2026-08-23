@@ -17,13 +17,31 @@
 //!
 //! KNOWN GAP -- Windows. Nothing in this file runs on Windows, so
 //! `SystemBackend`'s execution path is unverified on the platform this
-//! application is most likely to be used on. The technique does not port for
-//! free: a fake `shutdown` there has to be a `.bat`, which Rust runs through
-//! `cmd.exe`, which in turn has to be findable -- so the isolated `PATH` that
-//! makes the absent-binary case honest on Unix is exactly what breaks the
-//! present-binary case on Windows. Left open deliberately rather than papered
-//! over with a test that only appears to cover it; closing it needs a real
-//! Windows runner to iterate against, which the CI matrix provides.
+//! application is most likely to be used on. The technique does not port,
+//! and the reason is in how std resolves a program name there.
+//!
+//! `sys::process::windows` searches, in order: (1) the *child's* `PATH`, (2)
+//! the directory of the running executable, (3) the system directory, (4) the
+//! Windows directory, (5) the parent process's `PATH`. Order 1 looks like it
+//! would do exactly what this file needs -- but it is consulted only when the
+//! `Command` has had `PATH` set on it explicitly, and `build_command` sets no
+//! environment at all. So order 1 is skipped, the search reaches the system
+//! directory at order 3, and finds the real `C:\Windows\System32\shutdown.exe`
+//! sitting there. The process-level `PATH` the self-relaunch installs is order
+//! 5 and is never reached.
+//!
+//! That defeats both halves at once. A fake on the isolated `PATH` is never
+//! found, so the present-binary tests would run the machine's own shutdown
+//! command; and emptying the `PATH` does not make `shutdown` unfindable, so
+//! there is no absent-binary case either. This was tried, on real CI: the
+//! Windows job stopped responding partway through the suite and never uploaded
+//! a log, which is what a runner shutting itself down looks like. Reverted in
+//! ee3d379.
+//!
+//! Closing this needs a seam -- a way to point `SystemBackend` at a specific
+//! program rather than at whatever the name resolves to -- which is a design
+//! change to the backend, not something a test can arrange from outside.
+//! Left open deliberately.
 
 mod common;
 
