@@ -41,7 +41,14 @@ Specific-time mode cannot exceed the 24-hour limit by construction. The furthest
 
 The user selects three values: hours (H), minutes (M), seconds (S). The requested duration is `H * 3600 + M * 60 + S` seconds.
 
-Three preset buttons set the duration to 15 minutes, 30 minutes, and 1 hour respectively. Each preset sets hours and seconds to 0 and minutes to the preset value, matching the Python original's preset behaviour.
+Three preset buttons set the duration to 15 minutes, 30 minutes, and 1 hour
+respectively. Each preset replaces the whole duration -- it does not add to
+what is already there -- and is stored normalised into hours and minutes,
+with seconds zero. The `1h` preset is therefore one hour and zero minutes,
+not sixty minutes: the minutes field cannot hold 60, so a raw minute count
+would be read back clamped to 59 and the button would quietly schedule 59
+minutes. The Python original stores the raw count and has exactly that
+defect; see section 13.
 
 A duration of zero seconds is rejected with the message: "Please set a time in the future."
 
@@ -337,6 +344,36 @@ If the user closes the window while the application is in armed state, the appli
 
 This warns the user that the shutdown remains scheduled even if the application closes.
 
+### Visible labels
+
+Every string the interface draws, in one place. The UI tests query the widget
+tree by these labels, so they are part of the contract rather than incidental
+wording: renaming a button here is a spec change, and a rename made only in the
+code turns the test that clicks it red.
+
+| Element | Label |
+|---|---|
+| Window title | `Shutdown Timer` |
+| Duration tab | `Timer Duration` |
+| Specific-time tab | `Specific Time` |
+| Duration fields | `Hours`, `Minutes`, `Seconds` |
+| Duration presets | `15m`, `30m`, `1h` |
+| Specific-time prompt | `Select Shutdown Time:` |
+| Schedule button | `Schedule Shutdown` |
+| Cancel button | `Cancel Shutdown` |
+| Confirmation dialog heading | `Confirm Shutdown` |
+| Confirmation dialog buttons | `Yes`, `No` |
+| Close-while-armed buttons | `Close anyway`, `Keep window open` |
+
+All of these carry over from the Python original unchanged, except the
+close-while-armed dialog, which the original does not have at all -- it closes
+without warning while a shutdown stays scheduled.
+
+The status line reads one of the strings given per state above. One of them is
+reworded from the original: the firing state reads `Shutting down...` where the
+Python version reads `Shutting Down Now...`. Nothing behavioural hangs on it;
+it is recorded here so this table can be read as complete.
+
 ### Theme and layout
 
 - **Theme**: Catppuccin Mocha dark theme, fixed throughout the UI.
@@ -382,6 +419,8 @@ The following defects in the Python original are corrected in the port:
 10. **Unsupported platforms handled at runtime**: The Python original defers platform selection to runtime and then does nothing for unsupported platforms, leaving the user believing the shutdown will happen. Recorded behaviour on an unrecognised `os_type` is worse than "does nothing" -- it is *inconsistently* nothing: `schedule_shutdown` logs a warning and returns `False`, while `cancel_shutdown` and `trigger_immediate_shutdown` run no command, emit no log record at all, and return `None`, which is indistinguishable from success. The Rust port selects its platform backend at compile time. An unsupported target is a **build failure** (`compile_error!`), so there is no runtime path left to fail silently in.
 
 11. **The validator's type check does not check types**: `_validate_seconds` rejects anything that is not `int` or `float`, then calls `int()` on what survives. A float is silently truncated -- `3.7` schedules 3 seconds -- and because `bool` is a subclass of `int` in Python, `True` passes the check and schedules 1 second. Both are recorded in the fixtures. In the port the requested delay is an integer number of seconds by type, so neither input can be expressed and the check has nothing to be wrong about.
+
+12. **The `1h` preset schedules 59 minutes**: `set_preset` (`gui.py:136`) calls `self.minutes.setValue(minutes)` with the raw preset value, but the minutes spinner is `setRange(0, 59)` (`gui.py:86`). Qt clamps silently, so `set_preset(60)` leaves 59 in the field and the `1h` button schedules 59 minutes. Nothing reports the change: the spinner shows 59, and a user who does not look reads "1h" off the button they pressed. The port normalises a preset into hours and minutes before storing it, so `1h` is one hour and zero minutes and no field is ever asked to hold a value it cannot. Found by the UI tests, not by reading the source -- the port initially reproduced the defect exactly, for exactly the same reason.
 
 ---
 

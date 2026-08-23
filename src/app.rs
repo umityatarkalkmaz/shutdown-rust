@@ -156,10 +156,15 @@ impl<B: ShutdownBackend> Timer<B> {
     }
 
     /// The 15m / 30m / 1h buttons.
+    ///
+    /// Normalised into hours and minutes rather than stored as a raw minute
+    /// count, and routed through `set_duration` so these fields have exactly
+    /// one writer. Storing 60 in `minutes` looks equivalent and is not: the
+    /// minutes spinner is capped at 59, so the next frame read 60 back, clamped
+    /// it, and wrote 59 in -- the 1h button quietly scheduling 59 minutes with
+    /// nothing anywhere reporting a change.
     pub fn apply_preset(&mut self, minutes: u32) {
-        self.hours = 0;
-        self.minutes = minutes;
-        self.seconds = 0;
+        self.set_duration(minutes / 60, minutes % 60, 0);
     }
 
     pub fn set_target(&mut self, target: NaiveTime) {
