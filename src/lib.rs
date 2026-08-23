@@ -11,6 +11,7 @@ pub mod app;
 pub mod backend;
 pub mod schedule;
 pub mod theme;
+pub mod ui;
 
 /// Printed by `--version`.
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");

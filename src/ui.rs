@@ -4,13 +4,19 @@
 //! state and forward events into it, so the UI round that follows this one
 //! (driving it with `egui_kittest`) has as little to wire up as possible.
 
-use chrono::{Local, NaiveTime, Timelike};
+use chrono::{DateTime, Local, NaiveTime, Timelike};
 use eframe::egui;
 use egui::{FontData, FontDefinitions, FontFamily, RichText, Visuals};
 
-use shutdown_timer::app::{CloseAction, Mode, Pending, Timer};
-use shutdown_timer::backend::SystemBackend;
-use shutdown_timer::theme;
+use crate::app::{CloseAction, Mode, Pending, Timer};
+use crate::backend::{ShutdownBackend, SystemBackend};
+use crate::theme;
+
+/// Where the window reads the current time. Injected rather than called
+/// directly so a test can hold the clock still: every assertion about the
+/// countdown is an assertion about a specific instant, and a test that reads
+/// the real clock would be asserting whatever second it happened to run in.
+pub type Clock = Box<dyn Fn() -> DateTime<Local>>;
 
 /// Window title, fixed size and startup, all pinned per docs/SPEC.md section
 /// 12's "Theme and layout".
@@ -27,11 +33,18 @@ pub fn run() -> eframe::Result {
         "Shutdown Timer",
         options,
         Box::new(|cc| {
-            cc.egui_ctx.set_fonts(fonts());
-            cc.egui_ctx.set_visuals(visuals());
-            Ok(Box::new(GuiApp::new()))
+            install_theme(&cc.egui_ctx);
+            Ok(Box::new(GuiApp::new(SystemBackend)))
         }),
     )
+}
+
+/// Applies the font and the palette. Public because the UI tests build the
+/// window without going through [`run`], and a test that skipped this would be
+/// driving a differently-configured application than the one that ships.
+pub fn install_theme(ctx: &egui::Context) {
+    ctx.set_fonts(fonts());
+    ctx.set_visuals(visuals());
 }
 
 /// Loads only the one proportional face the interface ever draws, rather than
@@ -84,24 +97,34 @@ fn visuals() -> Visuals {
 /// confirmation waiting on the user's Yes/No, a close warning waiting on the
 /// same, and the one error `Timer` has no slot for -- a request rejected by
 /// `prepare` before anything was ever armed.
-struct GuiApp {
-    timer: Timer<SystemBackend>,
+pub struct GuiApp<B: ShutdownBackend> {
+    timer: Timer<B>,
+    clock: Clock,
     pending_confirmation: Option<Pending>,
     validation_error: Option<String>,
     close_confirmation: Option<String>,
     close_confirmed: bool,
 }
 
-impl GuiApp {
-    fn new() -> Self {
-        let mut timer = Timer::new(SystemBackend);
+impl<B: ShutdownBackend> GuiApp<B> {
+    /// The window as it runs for real: whatever backend the platform gives it,
+    /// reading the system clock.
+    pub fn new(backend: B) -> Self {
+        Self::with_clock(backend, Box::new(Local::now))
+    }
+
+    /// The same window with its clock supplied from outside. This is what the
+    /// UI tests build; nothing else should need it.
+    pub fn with_clock(backend: B, clock: Clock) -> Self {
+        let mut timer = Timer::new(backend);
         // Matches the Python original's `QTimeEdit` starting on the current
         // time, rather than midnight.
-        let now = Local::now();
+        let now = clock();
         timer.set_target(NaiveTime::from_hms_opt(now.hour(), now.minute(), 0).unwrap_or_default());
 
         GuiApp {
             timer,
+            clock,
             pending_confirmation: None,
             validation_error: None,
             close_confirmation: None,
@@ -196,7 +219,8 @@ impl GuiApp {
                 let no = ui.button("No");
                 let yes = ui.button("Yes");
                 if yes.clicked() {
-                    self.timer.confirm(pending.clone(), Local::now());
+                    let now = (self.clock)();
+                    self.timer.confirm(pending.clone(), now);
                     self.pending_confirmation = None;
                 } else if no.clicked() {
                     self.pending_confirmation = None;
@@ -242,10 +266,11 @@ impl GuiApp {
     }
 }
 
-impl eframe::App for GuiApp {
+impl<B: ShutdownBackend + 'static> eframe::App for GuiApp<B> {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
-        self.timer.tick(Local::now());
+        let now = (self.clock)();
+        self.timer.tick(now);
         self.handle_close_request(&ctx);
 
         egui::CentralPanel::default().show(ui, |ui| {
@@ -274,7 +299,7 @@ impl eframe::App for GuiApp {
                 }
 
                 ui.add_space(10.0);
-                let countdown = self.timer.countdown_text(Local::now());
+                let countdown = self.timer.countdown_text(now);
                 ui.label(
                     RichText::new(countdown)
                         .size(36.0)
@@ -292,7 +317,7 @@ impl eframe::App for GuiApp {
                     )
                     .clicked()
                 {
-                    match self.timer.prepare(Local::now()) {
+                    match self.timer.prepare(now) {
                         Ok(pending) => {
                             self.validation_error = None;
                             self.pending_confirmation = Some(pending);
@@ -304,7 +329,7 @@ impl eframe::App for GuiApp {
                     .add_enabled(self.timer.is_locked(), egui::Button::new("Cancel Shutdown"))
                     .clicked()
                 {
-                    let _ = self.timer.cancel(Local::now());
+                    let _ = self.timer.cancel(now);
                 }
             });
         });

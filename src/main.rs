@@ -3,8 +3,6 @@
 //! `--version` and `--help` are handled by hand, before the window opens or
 //! `env_logger` is even initialised -- two flags do not earn a dependency.
 
-mod ui;
-
 use shutdown_timer::VERSION;
 
 const USAGE: &str = "\
@@ -51,7 +49,7 @@ fn main() -> std::process::ExitCode {
 
     env_logger::init();
 
-    match ui::run() {
+    match shutdown_timer::ui::run() {
         Ok(()) => std::process::ExitCode::SUCCESS,
         Err(err) => {
             log::error!("eframe exited with an error: {err}");

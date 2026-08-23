@@ -1,7 +1,9 @@
 # Public API
 
 Generated from `src/` with every function body removed. This is the surface the
-tests are written against; the bodies do not exist yet.
+tests are written against. It was first written before any body existed, so that
+the tests could be authored against the API rather than against an
+implementation; it is kept in step with the API as the crate changes.
 
 ## `src/lib.rs`
 
@@ -541,4 +543,36 @@ pub const IDLE: Color32 = Color32::from_rgb(0x89, 0xb4, 0xfa);
 pub const OS_ARMED: Color32 = Color32::from_rgb(0xf3, 0x8b, 0xa8);
 /// Countdown while only the in-app fallback timer holds it.
 pub const FALLBACK: Color32 = Color32::from_rgb(0xf9, 0xe2, 0xaf);
+```
+
+## `src/ui.rs`
+
+```rust
+//! The egui window. Deliberately thin: every decision -- what is armed, what
+//! the countdown reads, what closing the window should do -- belongs to
+//! `Timer`, which is tested. This layer reads `Timer`'s state and forwards
+//! events into it.
+
+/// Where the window reads the current time. Injected rather than called
+/// directly so a test can hold the clock still.
+pub type Clock = Box<dyn Fn() -> DateTime<Local>>;
+
+/// Opens the real window with the real backend. Never called from a test.
+pub fn run() -> eframe::Result;
+
+/// Applies the font and the Catppuccin Mocha palette. Public because the UI
+/// tests build the window without going through `run`.
+pub fn install_theme(ctx: &egui::Context);
+
+pub struct GuiApp<B: ShutdownBackend> { /* private */ }
+
+impl<B: ShutdownBackend> GuiApp<B> {
+    /// The window as it runs for real.
+    pub fn new(backend: B) -> Self;
+    /// The same window with its clock supplied from outside; this is what the
+    /// UI tests build.
+    pub fn with_clock(backend: B, clock: Clock) -> Self;
+}
+
+impl<B: ShutdownBackend + 'static> eframe::App for GuiApp<B> { .. }
 ```
