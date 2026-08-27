@@ -64,6 +64,7 @@ pub struct Pending {
 impl Pending {
     /// True when the operating system cannot honour the request to the second,
     /// so the dialog must show the effective time as well as the requested one.
+    #[must_use]
     pub fn is_rounded(&self) -> bool {
         self.plan.effective_at != self.plan.requested_at
     }
@@ -104,6 +105,11 @@ pub struct Timer<B: ShutdownBackend> {
 }
 
 impl<B: ShutdownBackend> Timer<B> {
+    /// # Panics
+    ///
+    /// Never in practice: it builds `target`'s initial value from
+    /// `NaiveTime::from_hms_opt(0, 0, 0)`, and midnight is always a valid
+    /// time of day.
     pub fn new(backend: B) -> Self {
         Timer {
             backend,
@@ -177,12 +183,21 @@ impl<B: ShutdownBackend> Timer<B> {
 
     /// Works out what would be scheduled, without scheduling it. Fails before
     /// any command is built when the request itself is impossible.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RequestError::NotInFuture`] when the requested delay is zero
+    /// (duration mode) or the target time has already passed with no later
+    /// occurrence (specific-time mode), [`RequestError::TooLong`] when the
+    /// delay exceeds [`crate::schedule::MAX_DELAY_SECONDS`], and
+    /// [`RequestError::NonexistentLocalTime`] when the target time falls
+    /// inside a spring-forward gap.
     pub fn prepare(&self, now: DateTime<Local>) -> Result<Pending, RequestError> {
         let delay = match self.mode {
             Mode::Duration => resolve_duration(self.hours, self.minutes, self.seconds)?,
             Mode::SpecificTime => resolve_specific_time(self.target, now)?,
         };
-        let plan = backend::plan_schedule(self.backend.platform(), delay, now);
+        let plan = backend::plan_schedule(self.backend.platform(), delay, &now);
         Ok(Pending { plan, delay })
     }
 
@@ -198,7 +213,7 @@ impl<B: ShutdownBackend> Timer<B> {
     /// its in-app timer for the delay the user asked for and tells them it is
     /// probably a missing password. The fallback deadline here is likewise the
     /// user's own delay -- the difference is which failures earn one.
-    pub fn confirm(&mut self, pending: Pending, now: DateTime<Local>) {
+    pub fn confirm(&mut self, pending: &Pending, now: DateTime<Local>) {
         match self.backend.schedule(&pending.plan) {
             Ok(armed) => {
                 log::info!(
@@ -216,14 +231,14 @@ impl<B: ShutdownBackend> Timer<B> {
                     armed,
                 };
             }
-            Err(err) => self.arm_from_failure(err, pending.delay, now),
+            Err(err) => self.arm_from_failure(&err, pending.delay, now),
         }
     }
 
     /// The two ways `confirm` can fail: a fallback timer for anything retrying
     /// could plausibly fix, and staying idle for the one thing it cannot --
     /// there being no `shutdown` program to retry at all.
-    fn arm_from_failure(&mut self, err: CommandError, delay: Delay, now: DateTime<Local>) {
+    fn arm_from_failure(&mut self, err: &CommandError, delay: Delay, now: DateTime<Local>) {
         log::error!(
             "Scheduling failed: kind={:?} status={:?} stderr={}",
             err.kind,
@@ -263,6 +278,13 @@ impl<B: ShutdownBackend> Timer<B> {
     /// machine is still going down, because it is. On the fallback path there
     /// is nothing scheduled with the operating system, so no command runs and
     /// cancelling cannot fail.
+    ///
+    /// # Errors
+    ///
+    /// Returns the backend's [`CommandError`] when the state is
+    /// [`Held::Os`] and the platform's cancel command fails; the countdown is
+    /// left running in that case. The [`Held::Fallback`] path never fails,
+    /// since nothing was scheduled with the operating system to cancel.
     pub fn cancel(&mut self, _now: DateTime<Local>) -> Result<(), CommandError> {
         match std::mem::replace(&mut self.status, Status::Idle) {
             Status::Armed {
@@ -404,7 +426,14 @@ impl<B: ShutdownBackend> Timer<B> {
             Status::Idle => "--:--:--".to_string(),
             Status::Armed { deadline, .. } => {
                 let remaining = (*deadline - now).num_seconds().max(0);
-                format_hms(remaining as u32)
+                // `deadline` is always `now` (at arming time) plus a `Delay`,
+                // which cannot exceed `MAX_DELAY_SECONDS` (86,400) plus at
+                // most 60s of platform rounding, and `now` here only advances
+                // forward -- so `remaining` is bounded well within `u32`, and
+                // `.max(0)` above already rules out sign loss. Display-only.
+                #[allow(clippy::cast_possible_truncation, clippy::cast_sign_loss)]
+                let remaining = remaining as u32;
+                format_hms(remaining)
             }
             Status::Firing { .. } => format_hms(0),
         }

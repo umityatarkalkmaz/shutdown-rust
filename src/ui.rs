@@ -20,6 +20,11 @@ pub type Clock = Box<dyn Fn() -> DateTime<Local>>;
 
 /// Window title, fixed size and startup, all pinned per docs/SPEC.md section
 /// 12's "Theme and layout".
+///
+/// # Errors
+///
+/// Returns an error when `eframe` cannot create the native window or run its
+/// event loop (for example, no display is available).
 pub fn run() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
@@ -220,7 +225,7 @@ impl<B: ShutdownBackend> GuiApp<B> {
                 let yes = ui.button("Yes");
                 if yes.clicked() {
                     let now = (self.clock)();
-                    self.timer.confirm(pending.clone(), now);
+                    self.timer.confirm(&pending, now);
                     self.pending_confirmation = None;
                 } else if no.clicked() {
                     self.pending_confirmation = None;
@@ -337,10 +342,12 @@ impl<B: ShutdownBackend + 'static> eframe::App for GuiApp<B> {
         self.draw_confirmation_dialog(&ctx);
         self.draw_close_confirmation(&ctx);
 
-        // Keeps the countdown live even with no user input; SPEC.md section
-        // 11 requires it to stay accurate, not to stay animated, but a
-        // stopped clock looks broken regardless of how correct its next
-        // reading would be.
-        ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        // Keeps the countdown live only while it is actually counting down;
+        // SPEC.md section 11 requires accuracy while armed, not a ticking clock
+        // while idle. Input events (button clicks, DragValue drags, modal
+        // interaction) already trigger their own repaint in Idle.
+        if !matches!(self.timer.status(), crate::app::Status::Idle) {
+            ctx.request_repaint_after(std::time::Duration::from_millis(250));
+        }
     }
 }
