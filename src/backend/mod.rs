@@ -86,7 +86,7 @@ pub struct Plan {
 /// The zone comes in with `now` and is used, not assumed: macOS names an
 /// absolute wall-clock minute, so a DST transition falling between now and the
 /// deadline changes which `HH:MM` is correct.
-pub fn plan_schedule<Tz: TimeZone>(platform: Platform, delay: Delay, now: DateTime<Tz>) -> Plan {
+pub fn plan_schedule<Tz: TimeZone>(platform: Platform, delay: Delay, now: &DateTime<Tz>) -> Plan {
     let requested_at =
         (now.clone() + chrono::Duration::seconds(i64::from(delay.seconds()))).fixed_offset();
 
@@ -154,6 +154,7 @@ fn round_up_to_minute(at: DateTime<FixedOffset>) -> DateTime<FixedOffset> {
 }
 
 /// The command that powers the machine off immediately.
+#[must_use]
 pub fn plan_immediate(platform: Platform) -> Vec<String> {
     match platform {
         Platform::Windows => vec![
@@ -170,12 +171,13 @@ pub fn plan_immediate(platform: Platform) -> Vec<String> {
 
 /// The second route to an immediate shutdown, where the platform has one.
 ///
-/// Only macOS does: when `shutdown -h now` is refused, AppleScript can ask the
+/// Only macOS does: when `shutdown -h now` is refused, `AppleScript` can ask the
 /// logged-in session to shut down instead, which does not need the privilege
 /// the first command was denied. The original tries this and the port keeps it
 /// -- it is the fallback timer's one real chance of working on macOS, and
 /// dropping it would quietly remove the only thing that made that path more
 /// than a wait followed by an error.
+#[must_use]
 pub fn plan_immediate_fallback(platform: Platform) -> Option<Vec<String>> {
     match platform {
         Platform::MacOs => Some(vec![
@@ -190,6 +192,7 @@ pub fn plan_immediate_fallback(platform: Platform) -> Option<Vec<String>> {
 /// The command that calls off a pending shutdown. macOS has none: there the
 /// pending shutdown is a child process, cancelled by terminating it, so this
 /// returns `None` for [`Platform::MacOs`].
+#[must_use]
 pub fn plan_cancel(platform: Platform) -> Option<Vec<String>> {
     match platform {
         Platform::Windows => Some(vec!["shutdown".to_string(), "/a".to_string()]),
@@ -232,6 +235,7 @@ pub struct CommandError {
 ///
 /// Pure, so the heuristic is testable against recorded stderr on any platform
 /// without provoking a real permission failure.
+#[must_use]
 pub fn classify(platform: Platform, status: Option<i32>, stderr: &str) -> ErrorKind {
     // Windows's exit code 5 (ERROR_ACCESS_DENIED) is a genuine signal, unlike
     // the stderr substrings below.
@@ -270,11 +274,13 @@ pub struct Armed(Option<std::process::Child>);
 
 impl Armed {
     /// The operating system holds the deadline; there is nothing to keep.
+    #[must_use]
     pub fn os_held() -> Self {
         Armed(None)
     }
 
     /// A live child process holds the deadline and cancelling means killing it.
+    #[must_use]
     pub fn holding(child: std::process::Child) -> Self {
         Armed(Some(child))
     }
@@ -299,11 +305,27 @@ impl Armed {
 pub trait ShutdownBackend {
     fn platform(&self) -> Platform;
 
+    /// Runs `plan`'s command.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CommandError`] with [`ErrorKind::CommandNotFound`] when the
+    /// `shutdown` program cannot be spawned at all, and
+    /// [`ErrorKind::NotPermitted`] or [`ErrorKind::CommandFailed`] (per
+    /// [`classify`]) when it runs but exits non-zero.
     fn schedule(&mut self, plan: &Plan) -> Result<Armed, CommandError>;
 
     /// Calls off the shutdown `armed` represents. Consumes it: a cancelled
     /// shutdown cannot be cancelled twice, and on macOS the child it holds has
     /// been reaped.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`CommandError`] the same way [`ShutdownBackend::schedule`]
+    /// does: [`ErrorKind::CommandNotFound`] when the cancel command cannot be
+    /// spawned, [`ErrorKind::CommandFailed`] when killing the held child
+    /// (macOS) fails, or [`ErrorKind::NotPermitted`] / [`ErrorKind::CommandFailed`]
+    /// when the platform's cancel command runs but exits non-zero.
     fn cancel(&mut self, armed: Armed) -> Result<(), CommandError>;
 
     /// Powers the machine off now. Used when the in-app fallback timer reaches
@@ -314,5 +336,10 @@ pub trait ShutdownBackend {
     /// that is the one that says why the machine is still running. A failure of
     /// the second route is reported too, never swallowed, but it does not
     /// replace the first.
+    ///
+    /// # Errors
+    ///
+    /// Returns the first route's [`CommandError`] when it fails and either no
+    /// second route exists or the second route also fails.
     fn immediate(&mut self) -> Result<(), CommandError>;
 }

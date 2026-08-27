@@ -12,6 +12,14 @@ repository = "https://github.com/umityatarkalkmaz/shutdown-rust"
 # `Child::kill` elsewhere), so nothing here needs to opt out of the checks.
 unsafe_code = "forbid"
 
+[lints.clippy]
+# CI already runs `cargo clippy --all-targets -- -D warnings`, so a manifest-level
+# `warn` here becomes a hard failure there, while staying a non-blocking warning
+# for local `cargo clippy` and rust-analyzer. `priority = -1` keeps this below
+# default lint group priority so any future sibling entry in this table can
+# override a specific pedantic lint without fighting this one.
+pedantic = { level = "warn", priority = -1 }
+
 [profile.release]
 lto = true
 codegen-units = 1

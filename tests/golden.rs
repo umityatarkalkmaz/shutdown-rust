@@ -49,7 +49,7 @@ fn plan_schedule_windows_argv_matches_recorded_python_behaviour() {
         let expected = recorded_argv(case, "fake_shutdown_argv_lines");
 
         let delay = Delay::new(u64::from(seconds)).expect("valid delay");
-        let plan = plan_schedule(Platform::Windows, delay, now);
+        let plan = plan_schedule(Platform::Windows, delay, &now);
 
         assert_argv_tail_matches(&plan.argv, &expected);
     }
@@ -77,7 +77,7 @@ fn plan_schedule_linux_argv_matches_recorded_python_behaviour() {
         let expected = recorded_argv(case, "fake_shutdown_argv_lines");
 
         let delay = Delay::new(u64::from(seconds)).expect("valid delay");
-        let plan = plan_schedule(Platform::Linux, delay, now);
+        let plan = plan_schedule(Platform::Linux, delay, &now);
 
         assert_argv_tail_matches(&plan.argv, &expected);
     }
@@ -145,9 +145,12 @@ fn plan_cancel_matches_recorded_python_behaviour_for_windows_and_linux() {
 fn format_hms_matches_recorded_python_gui_display_text() {
     let fixtures = load_fixture("gui_specific_time.json");
     for case in &fixtures {
-        let total_seconds = case["observed"]["total_seconds"]
-            .as_u64()
-            .expect("total_seconds must be present") as u32;
+        let total_seconds = u32::try_from(
+            case["observed"]["total_seconds"]
+                .as_u64()
+                .expect("total_seconds must be present"),
+        )
+        .expect("fixture total_seconds fits in a u32 (bounded by a 24-hour day)");
         let expected = case["observed"]["display_text_HH_MM_SS"]
             .as_str()
             .expect("display_text_HH_MM_SS must be present");
@@ -165,7 +168,15 @@ fn naive_time_from_seconds_of_day(total: i64) -> NaiveTime {
     let h = (total / 3600) % 24;
     let m = (total % 3600) / 60;
     let s = total % 60;
-    NaiveTime::from_hms_opt(h as u32, m as u32, s as u32).expect("valid seconds-of-day value")
+    // `total` is always a fixture's non-negative `secs_now`, so the modulo
+    // arithmetic above keeps h/m/s non-negative and within their normal
+    // ranges.
+    NaiveTime::from_hms_opt(
+        u32::try_from(h).expect("seconds-of-day arithmetic keeps h non-negative"),
+        u32::try_from(m).expect("seconds-of-day arithmetic keeps m non-negative"),
+        u32::try_from(s).expect("seconds-of-day arithmetic keeps s non-negative"),
+    )
+    .expect("valid seconds-of-day value")
 }
 
 /// `gui_specific_time.json`: the port's `resolve_specific_time` must agree
@@ -193,9 +204,9 @@ fn resolve_specific_time_matches_recorded_python_gui_arithmetic() {
             .as_array()
             .expect("target_time_h_m_s must be present");
         let target = NaiveTime::from_hms_opt(
-            target_hms[0].as_u64().unwrap() as u32,
-            target_hms[1].as_u64().unwrap() as u32,
-            target_hms[2].as_u64().unwrap() as u32,
+            u32::try_from(target_hms[0].as_u64().unwrap()).expect("target hour fits in u32"),
+            u32::try_from(target_hms[1].as_u64().unwrap()).expect("target minute fits in u32"),
+            u32::try_from(target_hms[2].as_u64().unwrap()).expect("target second fits in u32"),
         )
         .expect("valid target time");
 
@@ -206,7 +217,7 @@ fn resolve_specific_time_matches_recorded_python_gui_arithmetic() {
 
         assert_eq!(
             u64::from(delay.seconds()),
-            total_seconds as u64,
+            total_seconds.cast_unsigned(),
             "scenario {} did not match the recorded Python arithmetic",
             case["name"]
         );
@@ -246,7 +257,7 @@ fn classify_recognises_bsd_not_super_user() {
     );
 }
 
-/// SPEC.md section 8: "On Windows, exit code 5 (ERROR_ACCESS_DENIED) is a
+/// SPEC.md section 8: "On Windows, exit code 5 (`ERROR_ACCESS_DENIED`) is a
 /// genuine, reliable signal" -- reliable regardless of stderr text, since
 /// nothing about Windows's signal is text-based.
 #[test]
@@ -291,7 +302,7 @@ fn fallback_behaviour_does_not_depend_on_notpermitted_vs_commandfailed_distincti
         }));
 
         let mut timer = Timer::new(backend);
-        timer.confirm(pending, now);
+        timer.confirm(&pending, now);
         timer
     }
 

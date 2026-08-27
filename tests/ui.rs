@@ -137,8 +137,8 @@ fn clicking_schedule_opens_confirmation_dialog_and_arms_nothing() {
 /// comparing the plan's `requested_at` against the clock the window was
 /// given -- not by assuming what the fields started at.
 ///
-/// Would go red if: Yes stopped calling schedule(), called it more than
-/// once, or the plan's requested_at drifted from what the displayed duration
+/// Would go red if: Yes stopped calling `schedule()`, called it more than
+/// once, or the plan's `requested_at` drifted from what the displayed duration
 /// promised (e.g. an off-by-one unit conversion between minutes and seconds).
 #[test]
 fn confirming_yes_reaches_the_backend_with_the_displayed_delay() {
@@ -508,7 +508,7 @@ fn countdown_placeholder_is_shown_only_while_idle() {
 /// SPEC.md section 12, "Armed state (fallback timer)": when the OS refuses
 /// scheduling with a retryable error, the window must show the fallback
 /// status line verbatim, the real error text beneath it, and must still
-/// offer cancellation -- while never having called cancel() on a backend
+/// offer cancellation -- while never having called `cancel()` on a backend
 /// that was never actually armed with the OS (SPEC.md section 9).
 ///
 /// Would go red if: the fallback status line or the real error text were
@@ -557,12 +557,12 @@ fn a_not_permitted_schedule_failure_arms_the_fallback_timer_with_its_error_visib
 /// SPEC.md section 9: "Cancelling a fallback timer is a separate case and
 /// always succeeds ... It must not run the platform cancel command in this
 /// state." `tests/state_machine.rs` proves `Timer` itself never calls
-/// backend.cancel() here; this proves the window's Cancel Shutdown button
+/// `backend.cancel()` here; this proves the window's Cancel Shutdown button
 /// reaches that same path and returns to idle, since nothing was ever
 /// scheduled with the OS to call off.
 ///
 /// Would go red if: clicking Cancel Shutdown on a fallback timer called the
-/// backend's cancel() at all (the fake backend panics if no result was
+/// backend's `cancel()` at all (the fake backend panics if no result was
 /// queued for it) or failed to return the window to idle.
 #[test]
 fn cancelling_a_fallback_timer_runs_no_backend_command_and_returns_to_idle() {

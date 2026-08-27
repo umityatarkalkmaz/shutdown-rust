@@ -53,7 +53,7 @@ fn failed_cancel_does_not_return_to_idle() {
     inspector.push_schedule_result(Ok(Armed::os_held()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
     assert!(
         matches!(timer.status(), Status::Armed { .. }),
         "precondition failed: a successful schedule must arm the timer"
@@ -104,7 +104,7 @@ fn cancelling_fallback_timer_runs_no_command_and_cannot_fail() {
     inspector.push_schedule_result(Err(not_permitted_error()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
     assert!(
         matches!(
             timer.status(),
@@ -150,7 +150,7 @@ fn plan_cancel_has_no_command_for_macos() {
 }
 
 /// SPEC.md section 7 / API.md `plan_immediate_fallback`: macOS has a second
-/// route to an immediate shutdown -- AppleScript asking the logged-in session
+/// route to an immediate shutdown -- `AppleScript` asking the logged-in session
 /// to shut down, which does not need the privilege `shutdown -h now` was
 /// denied. This is the pure argv construction only; the retry-after-failure
 /// behaviour itself lives in `SystemBackend` and is covered in `exec.rs`.
@@ -189,7 +189,7 @@ fn command_not_found_does_not_arm_fallback_timer() {
     inspector.push_schedule_result(Err(command_not_found_error()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
 
     assert!(
         matches!(timer.status(), Status::Idle),
@@ -214,7 +214,7 @@ fn not_permitted_failure_arms_fallback_timer_with_real_error_text() {
     inspector.push_schedule_result(Err(error.clone()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
 
     match timer.status() {
         Status::Armed {
@@ -244,7 +244,7 @@ fn command_failed_failure_arms_fallback_timer_with_real_error_text() {
     inspector.push_schedule_result(Err(error.clone()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
 
     match timer.status() {
         Status::Armed {
@@ -274,7 +274,7 @@ fn fallback_firing_runs_immediate_command_and_records_failure() {
     inspector.push_schedule_result(Err(command_failed_error()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
 
     let deadline = match timer.status() {
         Status::Armed {
@@ -317,7 +317,7 @@ fn os_scheduled_firing_runs_no_command() {
     inspector.push_schedule_result(Ok(Armed::os_held()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
 
     let deadline = match timer.status() {
         Status::Armed {
@@ -349,7 +349,7 @@ fn firing_stays_firing_at_119_seconds_past_deadline() {
     inspector.push_schedule_result(Ok(Armed::os_held()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
     let deadline = match timer.status() {
         Status::Armed { deadline, .. } => *deadline,
         other => panic!("expected an armed state, got {other:?}"),
@@ -377,7 +377,7 @@ fn firing_returns_to_idle_after_more_than_120_seconds_past_deadline() {
     inspector.push_schedule_result(Ok(Armed::os_held()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
     let deadline = match timer.status() {
         Status::Armed { deadline, .. } => *deadline,
         other => panic!("expected an armed state, got {other:?}"),
@@ -408,7 +408,7 @@ fn countdown_tracks_deadline_across_an_irregular_jump_standing_in_for_suspend() 
     inspector.push_schedule_result(Ok(Armed::os_held()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
 
     // Irregular ticks: not a steady one-per-second cadence, including a
     // repeated (duplicate) frame.
@@ -441,7 +441,7 @@ fn countdown_never_runs_negative_past_the_deadline() {
     inspector.push_schedule_result(Ok(Armed::os_held()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
     let deadline = match timer.status() {
         Status::Armed { deadline, .. } => *deadline,
         other => panic!("expected an armed state, got {other:?}"),
@@ -471,7 +471,7 @@ fn countdown_reads_dashes_only_while_idle() {
 
     let pending = make_pending(now, 30, Duration::seconds(60));
     inspector.push_schedule_result(Ok(Armed::os_held()));
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
 
     assert_ne!(
         timer.countdown_text(now),
@@ -491,7 +491,7 @@ fn close_action_while_armed_asks_for_confirmation() {
     inspector.push_schedule_result(Ok(Armed::os_held()));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
 
     match timer.close_action() {
         CloseAction::Confirm { message } => assert!(!message.is_empty()),
@@ -519,7 +519,7 @@ fn close_action_on_macos_names_the_real_pid() {
     inspector.push_schedule_result(Ok(Armed::holding(child)));
 
     let mut timer = Timer::new(backend);
-    timer.confirm(pending, now);
+    timer.confirm(&pending, now);
 
     match timer.close_action() {
         CloseAction::Confirm { message } => {
