@@ -67,7 +67,7 @@ use shutdown_timer::backend::Armed;
 fn make_plan(argv: &[&str]) -> Plan {
     let now = Utc::now().fixed_offset();
     Plan {
-        argv: argv.iter().map(|s| s.to_string()).collect(),
+        argv: argv.iter().map(std::string::ToString::to_string).collect(),
         requested_at: now,
         effective_at: now,
     }

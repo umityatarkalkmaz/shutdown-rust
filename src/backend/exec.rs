@@ -14,12 +14,12 @@ pub struct SystemBackend;
 /// Windows (`CommandExt::creation_flags`, no `unsafe` required -- the whole
 /// reason this crate can forbid it crate-wide).
 fn build_command(argv: &[String]) -> Command {
-    let (program, args) = argv
+    let (program, rest) = argv
         .split_first()
         .expect("argv passed to build_command() must have a program name at index 0");
 
     let mut command = Command::new(program);
-    command.args(args).stdin(Stdio::null());
+    command.args(rest).stdin(Stdio::null());
 
     #[cfg(windows)]
     {
@@ -32,23 +32,30 @@ fn build_command(argv: &[String]) -> Command {
     command
 }
 
-/// Runs `argv` to completion, reporting a missing binary as
-/// [`ErrorKind::CommandNotFound`] rather than letting the spawn error escape
-/// untyped.
-fn run(argv: &[String]) -> Result<Output, CommandError> {
-    build_command(argv).output().map_err(|e| CommandError {
+/// Turns a failed spawn into a `CommandError`, classifying a missing
+/// program (`ErrorKind::CommandNotFound`) separately from every other
+/// spawn failure (`ErrorKind::CommandFailed`). Shared by `run` and
+/// `spawn_detached` so the two paths cannot silently diverge.
+fn spawn_error(argv: &[String], e: &std::io::Error) -> CommandError {
+    CommandError {
         kind: if e.kind() == std::io::ErrorKind::NotFound {
             ErrorKind::CommandNotFound
         } else {
-            // Any other spawn failure (e.g. the binary exists but is not
-            // executable) is not a case the spec distinguishes, so it is
-            // reported the same way as a command that ran and failed.
             ErrorKind::CommandFailed
         },
         argv: argv.to_vec(),
         status: None,
         stderr: e.to_string(),
-    })
+    }
+}
+
+/// Runs `argv` to completion, reporting a missing binary as
+/// [`ErrorKind::CommandNotFound`] rather than letting the spawn error escape
+/// untyped.
+fn run(argv: &[String]) -> Result<Output, CommandError> {
+    build_command(argv)
+        .output()
+        .map_err(|e| spawn_error(argv, &e))
 }
 
 /// Runs `argv` and classifies a non-zero exit through [`super::classify`].
@@ -79,16 +86,7 @@ fn spawn_detached(argv: &[String]) -> Result<Armed, CommandError> {
         .stderr(Stdio::null())
         .spawn()
         .map(Armed::holding)
-        .map_err(|e| CommandError {
-            kind: if e.kind() == std::io::ErrorKind::NotFound {
-                ErrorKind::CommandNotFound
-            } else {
-                ErrorKind::CommandFailed
-            },
-            argv: argv.to_vec(),
-            status: None,
-            stderr: e.to_string(),
-        })
+        .map_err(|e| spawn_error(argv, &e))
 }
 
 impl ShutdownBackend for SystemBackend {
