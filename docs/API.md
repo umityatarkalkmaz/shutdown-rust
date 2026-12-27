@@ -107,7 +107,7 @@ pub fn resolve_specific_time<Tz: TimeZone>(
 pub fn format_hms(_seconds: u32) -> String ;
 ```
 
-## `src/backend/mod.rs`
+## `src/backend.rs`
 
 ```rust
 //! Talking to the operating system, split in two halves.

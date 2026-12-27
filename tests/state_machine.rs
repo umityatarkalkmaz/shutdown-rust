@@ -494,7 +494,7 @@ fn close_action_while_armed_asks_for_confirmation() {
     timer.confirm(&pending, now);
 
     match timer.close_action() {
-        CloseAction::Confirm { message } => assert!(!message.is_empty()),
+        CloseAction::Confirm { message } => assert_ne!(message, ""),
         CloseAction::Close => {
             panic!("closing while armed must ask for confirmation, not close silently")
         }

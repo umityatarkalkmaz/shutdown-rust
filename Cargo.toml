@@ -2,7 +2,8 @@
 name = "shutdown-timer"
 version = "0.1.0"
 edition = "2024"
-description = "Windows, Linux ve macOS icin modern kapanma zamanlayicisi"
+rust-version = "1.99"
+description = "A shutdown timer for Windows, Linux and macOS"
 license = "MIT"
 repository = "https://github.com/umityatarkalkmaz/shutdown-rust"
 
@@ -19,6 +20,10 @@ unsafe_code = "forbid"
 # default lint group priority so any future sibling entry in this table can
 # override a specific pedantic lint without fighting this one.
 pedantic = { level = "warn", priority = -1 }
+# Restriction lints enabled on purpose:
+undocumented_unsafe_blocks = "deny"
+unwrap_used = "warn"
+dbg_macro = "warn"
 
 [profile.release]
 lto = true

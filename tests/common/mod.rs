@@ -6,6 +6,8 @@
 //! file that needs it declares `mod common;`.
 
 #![allow(dead_code)] // Not every test file uses every helper.
+// `allow-unwrap-in-tests` covers `#[test]` functions only, not the helpers here.
+#![allow(clippy::unwrap_used)]
 
 use std::cell::RefCell;
 use std::collections::VecDeque;
