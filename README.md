@@ -15,7 +15,11 @@ bir şey kurmanıza gerek yok.
 
 Linux'ta ve macOS'ta kapanmayı planlamak yetki istiyor. Yetki yoksa uygulama
 size bunu söylüyor ve uygulama içi bir sayaca geçmeyi öneriyor — o sayacın da
-başarısız olabileceğini açıkça yazarak.
+başarısız olabileceğini açıkça yazarak. Bu sayaç pencere kapanınca durur, ve
+bilgisayar o saatte uykudaysa uyanınca geç kalmış kapanmayı yapmaz.
+
+Windows'ta zaten planlanmış bir kapanma varsa (örneğin pencereyi kapatıp yeniden
+açtıysanız) uygulama bunu söyler, **Cancel Shutdown** da o kapanmayı iptal eder.
 
 ## Python sürümünden farkları
 
@@ -43,7 +47,7 @@ Port, orijinalin on bir kusurunu düzeltiyor. Tam liste
 ## Geliştirme
 
 ```bash
-cargo test        # 59 test (Linux), 61 (macOS), 50 (Windows)
+cargo test
 cargo clippy --all-targets -- -D warnings
 ```
 

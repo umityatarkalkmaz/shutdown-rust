@@ -155,6 +155,7 @@ Windows accepts seconds directly, so `effective_at == requested_at`.
 - **Cancel**: `shutdown /a`.
 - **Console suppression**: The console window is suppressed (equivalent to `CREATE_NO_WINDOW` flag).
 - **Effective time**: `effective_at == requested_at`.
+- **Program location**: `shutdown.exe` is started by its full path, `%SystemRoot%\System32\shutdown.exe`. A bare name is searched for in the application's own folder first, so a `shutdown.exe` placed next to the downloaded binary would run instead of the real one. Logs and error messages show the short name.
 
 ### Linux
 
@@ -177,7 +178,8 @@ Windows accepts seconds directly, so `effective_at == requested_at`.
   is still running seconds before it powers off. If both fail, the error shown is
   the *first* command's, since that is the one that explains why the machine is
   still running; the second's failure is logged rather than dropped. Windows and Linux have no second route.
-- **Long-lived process**: The macOS `shutdown` command does not detach; it remains a child process until the deadline. The port spawns it without waiting and keeps the child process handle.
+- **Long-lived process**: The macOS `shutdown` command does not detach; it remains a child process until the deadline. The port spawns it without waiting for it to end and keeps the child process handle.
+- **Refusal**: Without root, `shutdown` prints `NOT super-user` and exits at once, although spawning it succeeded. The port therefore watches the child for half a second; a non-zero exit in that time is a failed schedule like on any other platform, and the fallback timer of section 10 takes over.
 - **Cancel**: Terminate the specific child process that was spawned. Do **not** use `killall shutdown`, which would signal any unrelated `shutdown` process on the machine.
 - **Exit behaviour**: If the application exits while a shutdown is pending, the child process is left running, so the scheduled shutdown still occurs.
 
@@ -193,6 +195,7 @@ Scheduling a shutdown can fail in several distinguishable ways. Each is represen
 |---|---|---|
 | `Validation` | The request was out of range, malformed, or invalid according to this spec (e.g., nonexistent DST time). | "Local time 02:30 does not exist due to DST transition." |
 | `NotPermitted` | The operating system refused the request due to insufficient privilege. | "(Specific message varies by OS.)" |
+| `AlreadyScheduled` | Windows already holds a scheduled shutdown and accepts no second one. | "A system shutdown has already been scheduled.(1190)" |
 | `CommandNotFound` | The `shutdown` program (or required tool) is not available on this system. | "shutdown: command not found" |
 | `CommandFailed` | The command ran but exited with a failure status. The error carries the exit status and stderr output. | "shutdown failed with exit code 1: Device or resource busy" |
 
@@ -209,6 +212,8 @@ Scheduling a shutdown can fail in several distinguishable ways. Each is represen
   - BSD (macOS): "NOT super-user"
   
   This matching is **locale-sensitive** and will misclassify errors when the system is configured in a non-English locale. No behaviour is permitted to depend on `NotPermitted` detection being reliable. It changes only the wording shown to the user; behaviour must work correctly whether the detection succeeds or fails.
+
+- **`AlreadyScheduled`**: Exit code 1190 (`ERROR_SHUTDOWN_IS_SCHEDULED`) on Windows. Reliable, so behaviour may depend on it.
 
 - **`CommandFailed`**: Everything else — any command that ran and produced an exit code other than zero without matching one of the above patterns. It carries exit status and stderr verbatim.
 
@@ -229,6 +234,11 @@ This corrects a defect in the Python original. The original unconditionally rese
 
 On Windows, `shutdown /a` fails with an error when nothing is scheduled. Because the port only cancels when its own state says something is armed, that failure is a genuine failure and is reported to the user as such.
 
+**A shutdown the application did not set can be cancelled too**, after Windows
+has refused a new one because of it (section 12, "A shutdown is already
+scheduled"). It runs the same cancel command. If that fails, the warning stays
+and the user can try again.
+
 **Cancelling a fallback timer is a separate case and always succeeds.** In
 fallback mode nothing was ever scheduled with the operating system, so there is
 nothing to cancel there: the port stops its own timer and returns to idle
@@ -245,7 +255,8 @@ When the OS refuses to schedule, the Python original starts an in-app countdown 
 
 In the Rust port:
 
-- The fallback timer is offered for **any failure where retrying could plausibly succeed** — `NotPermitted` and `CommandFailed`. It is never offered for `Validation` (the request itself is impossible, retrying changes nothing) or `CommandNotFound` (there is no command to retry).
+- The fallback timer is offered for **any failure where retrying could plausibly succeed** — `NotPermitted` and `CommandFailed`. It is never offered for `Validation` (the request itself is impossible, retrying changes nothing) or `CommandNotFound` (there is no command to retry), nor for `AlreadyScheduled` (the machine is going to shut down, at a time the application does not know).
+- If the deadline is found to have passed more than 120 seconds ago, the shutdown is **skipped**, and the user is told so. This happens when the machine was asleep at the deadline. Powering off right after someone woke it, hours late, is not what they asked for.
 - The fallback's UI label always carries the actual error text from the failure, never a guess about its cause. This fixes the original's real defect — a validation error silently becoming an hour-long timer, described to the user as a privilege problem.
 - If the shutdown fails when the fallback timer reaches zero, the failure is shown prominently. It is never swallowed.
 
@@ -278,6 +289,13 @@ child process on macOS. It is one state, not three; the difference is carried by
 the handle scheduling returns, not by the user interface, which has nothing
 different to show.
 
+**A shutdown is already scheduled** (a variant of idle, Windows only):
+- Entered when scheduling fails with `AlreadyScheduled`. The usual way there is to schedule, close the window and open it again.
+- Status line reads "Another shutdown is already scheduled. Cancel it first."
+- Below it, the error text from the scheduling failure.
+- Countdown reads "--:--:--": the earlier deadline is not known.
+- The cancel button is enabled and calls that shutdown off. The schedule button stays enabled, because the earlier shutdown may be gone by then.
+
 **Armed state (OS scheduled):**
 - The two tabs and the schedule button are disabled.
 - The cancel button is enabled.
@@ -306,7 +324,8 @@ What entering this state *does* differs by how the shutdown was armed:
 
 - **OS scheduled**: nothing. The operating system already holds the deadline and
   acts on it without further involvement from the application.
-- **Fallback timer**: the port runs the immediate-shutdown command now
+- **Fallback timer**: unless the deadline was missed by more than 120 seconds
+  (section 10), the port runs the immediate-shutdown command now
   (`shutdown /s /t 0` on Windows, `shutdown -h now` on Linux and macOS). This is
   the moment the fallback either works or does not, and its result must be
   surfaced either way -- see section 10.
@@ -335,6 +354,8 @@ A confirmation dialog precedes every transition from idle to armed. The dialog d
 
 This allows the user to confirm what will actually happen, not what they typed.
 
+The requested time shown is what the user agrees to. The command is therefore built again when "Yes" is clicked: its delay counts from that moment, not from when the dialog opened. If the time shown has already passed, nothing is scheduled and the message is "Please set a time in the future."
+
 ### Window close while armed
 
 If the user closes the window while the application is in armed state, the application asks for confirmation and states:
@@ -343,6 +364,8 @@ If the user closes the window while the application is in armed state, the appli
 - On **macOS**: "The system shutdown is scheduled and will proceed. Close this window? You can cancel it from a terminal with `kill <PID>`." The port knows this process id -- it spawned the child itself -- so the message names the actual number rather than telling the user to go looking for it.
 
 This warns the user that the shutdown remains scheduled even if the application closes.
+
+The **fallback timer** is the opposite case, because it lives in this window: "The in-app timer stops when this window closes, and the computer will not shut down. Close this window?"
 
 ### Visible labels
 
@@ -433,6 +456,7 @@ The port logs to stderr. It records exactly these events and no others:
 | INFO | Shutdown scheduled | platform (Windows/Linux/macOS), requested_at, effective_at, the exact argv executed |
 | INFO | Cancellation succeeded | the exact argv executed |
 | WARN | Fallback timer started | the error kind (NotPermitted/CommandFailed) and the error message |
+| WARN | Fallback shutdown skipped | the deadline that was missed |
 | ERROR | Scheduling failed | error kind, exit status (if applicable), stderr output |
 | ERROR | Cancellation failed | error kind, exit status (if applicable), stderr output, and the message "Machine remains scheduled to shut down" |
 | ERROR | Shutdown did not occur | the number of seconds elapsed since `effective_at` |

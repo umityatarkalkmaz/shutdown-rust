@@ -225,6 +225,10 @@ pub enum ErrorKind {
     /// exit code 5 and is reliable; on Unix it is a guess made from stderr
     /// text, so nothing may branch on it -- see [`classify`].
     NotPermitted,
+    /// Windows already holds a scheduled shutdown and takes no second one. It
+    /// has an exit code of its own, so this is reliable. Only Windows reports
+    /// it: on Linux a new schedule replaces the earlier one.
+    AlreadyScheduled,
     /// No `shutdown` program exists. Comes from the spawn failing, so it is
     /// reliable everywhere.
     CommandNotFound,
@@ -241,11 +245,11 @@ pub struct CommandError {
     pub stderr: String,
 }
 
-/// Decides between [`ErrorKind::NotPermitted`] and [`ErrorKind::CommandFailed`]
-/// for a command that ran and failed.
+/// Tells [`ErrorKind::NotPermitted`], [`ErrorKind::AlreadyScheduled`] and
+/// [`ErrorKind::CommandFailed`] apart for a command that ran and failed.
 ///
-/// Windows gives a real answer: exit code 5 is `ERROR_ACCESS_DENIED`. Unix does
-/// not, so this matches known stderr text, which is locale-sensitive and will
+/// Windows gives real answers: exit code 5 is `ERROR_ACCESS_DENIED` and 1190 is
+/// `ERROR_SHUTDOWN_IS_SCHEDULED`. Unix does not, so this matches known stderr text, which is locale-sensitive and will
 /// come back wrong on a machine that is not running in English. That is
 /// tolerable only because the result changes what the user is told and never
 /// what the program does; see docs/SPEC.md section 8.
@@ -470,19 +474,26 @@ impl<B: ShutdownBackend> Timer<B> {
     /// any command is built when the request itself is impossible.
     pub fn prepare(&self, _now: DateTime<Local>) -> Result<Pending, RequestError> ;
 
+    /// Rebuilds `pending` for the moment the user actually confirms it.
+    ///
+    /// Commands on Windows and Linux count from when they run, not from when
+    /// the dialog opened. The time shown in the dialog is what the user agreed
+    /// to, so that instant stays and the delay shrinks.
+    pub fn refresh(&self, _pending: &Pending, _now: DateTime<Local>) -> Result<Pending, RequestError> ;
+
     /// Arms the shutdown the user confirmed.
     ///
     /// On success the state becomes [`Status::Armed`] with [`Held::Os`]. When
     /// the command fails in a way that retrying could fix, the state still
     /// becomes armed but with [`Held::Fallback`] carrying the real error; when
-    /// there is nothing to retry -- no `shutdown` program at all -- it stays
-    /// idle and reports.
+    /// there is nothing to retry -- no `shutdown` program at all, or a shutdown
+    /// that is already scheduled -- it stays idle and reports.
     ///
     /// The original makes no such distinction: whatever went wrong, it starts
     /// its in-app timer for the delay the user asked for and tells them it is
     /// probably a missing password. The fallback deadline here is likewise the
     /// user's own delay -- the difference is which failures earn one.
-    pub fn confirm(&mut self, _pending: Pending, _now: DateTime<Local>) ;
+    pub fn confirm(&mut self, _pending: &Pending, _now: DateTime<Local>) ;
 
     /// Calls off a pending shutdown.
     ///
@@ -519,6 +530,10 @@ impl<B: ShutdownBackend> Timer<B> {
     pub fn is_locked(&self) -> bool {
         !matches!(self.status, Status::Idle)
     }
+
+    /// True while there is a pending shutdown that [`Timer::cancel`] can call
+    /// off: this timer's own, or one the operating system already held.
+    pub fn can_cancel(&self) -> bool ;
 
     pub fn close_action(&self) -> CloseAction ;
 }
