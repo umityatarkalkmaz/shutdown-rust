@@ -584,14 +584,14 @@ fn write_sleeping_fake_shutdown(dir: &Path) {
 
     let path = dir.join("shutdown");
     let mut file = std::fs::File::create(&path).expect("create sleeping fake shutdown");
-    writeln!(file, "#!/bin/sh").unwrap();
-    writeln!(file, "printf '%s\\n' \"$@\" >> \"$FAKE_LOG\"").unwrap();
+    writeln!(file, "#!/bin/sh").expect("write sleeping fake shutdown");
+    writeln!(file, "printf '%s\\n' \"$@\" >> \"$FAKE_LOG\"").expect("write sleeping fake shutdown");
     // Absolute path for the same reason the test calls `/bin/kill`: this
     // script runs with the isolated `PATH`, which contains only the directory
     // it lives in. Long enough that the test finishes first, short enough that
     // a leaked child cannot outlive the CI job.
-    writeln!(file, "/bin/sleep 60").unwrap();
-    file.flush().unwrap();
+    writeln!(file, "/bin/sleep 60").expect("write sleeping fake shutdown");
+    file.flush().expect("write sleeping fake shutdown");
     drop(file);
     std::fs::set_permissions(&path, std::fs::Permissions::from_mode(0o755))
         .expect("chmod sleeping fake shutdown");
