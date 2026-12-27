@@ -541,6 +541,39 @@ fn schedule_keeps_the_spawned_child_alive_on_macos() {
     );
 }
 
+/// Without root, `shutdown` on macOS exits at once with "NOT super-user".
+/// Spawning it still succeeds, so this used to be reported as a scheduled
+/// shutdown that then never came.
+#[cfg(target_os = "macos")]
+#[test]
+fn schedule_reports_a_refusal_that_ends_the_child_at_once_on_macos() {
+    if std::env::var_os(ISOLATE_ENV).is_some() {
+        let mut backend = SystemBackend;
+        match backend.schedule(&make_plan(&["shutdown", "-h", "23:59"])) {
+            Err(CommandError {
+                kind: ErrorKind::NotPermitted,
+                status: Some(1),
+                stderr,
+                ..
+            }) => assert!(stderr.contains("NOT super-user"), "{stderr:?}"),
+            other => panic!("expected NotPermitted with status 1, got {other:?}"),
+        }
+        return;
+    }
+
+    let dir = tempfile::tempdir().unwrap();
+    common::write_fake_shutdown(dir.path());
+    run_isolated(
+        "schedule_reports_a_refusal_that_ends_the_child_at_once_on_macos",
+        dir.path(),
+        &[
+            ("FAKE_LOG", "/dev/null"),
+            ("FAKE_EXIT", "1"),
+            ("FAKE_STDERR", "shutdown: NOT super-user"),
+        ],
+    );
+}
+
 /// A fake `shutdown` that stays alive the way BSD's does, rather than exiting
 /// immediately. Local to this test: every other fake here is expected to
 /// return, and one that sleeps would hang them.

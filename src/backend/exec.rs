@@ -1,6 +1,10 @@
 //! The real backend: runs the argv the pure half produced.
 
+use std::ffi::OsString;
+use std::io::{Read, Seek};
+use std::path::PathBuf;
 use std::process::{Command, Output, Stdio};
+use std::time::{Duration, Instant};
 
 use super::{
     Armed, CommandError, ErrorKind, Plan, Platform, ShutdownBackend, plan_immediate_fallback,
@@ -10,6 +14,29 @@ use super::{
 #[derive(Debug, Default)]
 pub struct SystemBackend;
 
+/// How long a detached `shutdown` gets to refuse before it counts as pending.
+/// A refusal for lack of privilege ends the process within milliseconds.
+const REFUSAL_WINDOW: Duration = Duration::from_millis(500);
+
+/// The program to start for the name `program`.
+///
+/// On Windows this is the full path inside the system directory. For a bare
+/// name, the search starts in the folder this application runs from, so a
+/// `shutdown.exe` planted next to it (in a downloads folder, say) would be
+/// started instead of the real one. Without `system_root` the bare name is all
+/// there is. Elsewhere the name is looked up on `PATH` as usual.
+fn resolve_program(platform: Platform, program: &str, system_root: Option<OsString>) -> OsString {
+    match (platform, system_root) {
+        (Platform::Windows, Some(root)) if !root.is_empty() => {
+            let mut path = PathBuf::from(root);
+            path.push("System32");
+            path.push(format!("{program}.exe"));
+            path.into_os_string()
+        }
+        _ => program.into(),
+    }
+}
+
 /// Builds the `Command` for `argv`, suppressing the console window on
 /// Windows (`CommandExt::creation_flags`, no `unsafe` required -- the whole
 /// reason this crate can forbid it crate-wide).
@@ -18,7 +45,11 @@ fn build_command(argv: &[String]) -> Command {
         .split_first()
         .expect("argv passed to build_command() must have a program name at index 0");
 
-    let mut command = Command::new(program);
+    let mut command = Command::new(resolve_program(
+        Platform::HOST,
+        program,
+        std::env::var_os("SystemRoot"),
+    ));
     command.args(rest).stdin(Stdio::null());
 
     #[cfg(windows)]
@@ -64,29 +95,67 @@ fn run_and_classify(platform: Platform, argv: &[String]) -> Result<(), CommandEr
     if output.status.success() {
         Ok(())
     } else {
-        let stderr = String::from_utf8_lossy(&output.stderr).into_owned();
-        let kind = super::classify(platform, output.status.code(), &stderr);
-        Err(CommandError {
-            kind,
-            argv: argv.to_vec(),
-            status: output.status.code(),
-            stderr,
-        })
+        Err(failure(platform, argv, output.status, &output.stderr))
     }
 }
 
-/// Spawns `argv` without waiting for it, for the one command on the one
+/// The error for a command that ran and exited with a non-zero `status`.
+fn failure(
+    platform: Platform,
+    argv: &[String],
+    status: std::process::ExitStatus,
+    stderr: &[u8],
+) -> CommandError {
+    let stderr = String::from_utf8_lossy(stderr).into_owned();
+    CommandError {
+        kind: super::classify(platform, status.code(), &stderr),
+        argv: argv.to_vec(),
+        status: status.code(),
+        stderr,
+    }
+}
+
+/// Spawns `argv` without waiting for it to end, for the one command on the one
 /// platform that never detaches -- see SPEC.md section 7, "Long-lived
-/// process". Waiting here would block the caller for up to
+/// process". Waiting for the end would block the caller for up to
 /// [`crate::schedule::MAX_DELAY_SECONDS`], since that is exactly how long
 /// this child stays alive.
-fn spawn_detached(argv: &[String]) -> Result<Armed, CommandError> {
-    build_command(argv)
+///
+/// It does wait for [`REFUSAL_WINDOW`]. A successful spawn only means that the
+/// program started: without root it prints why and exits at once, and taking
+/// that for a scheduled shutdown promises one that never comes.
+///
+/// Stderr goes to an unnamed temporary file and not to a pipe. The child
+/// outlives this application when the window is closed, and writing to a pipe
+/// nobody holds any more would kill it.
+fn spawn_detached(platform: Platform, argv: &[String]) -> Result<Armed, CommandError> {
+    let io_error = |e: std::io::Error| spawn_error(argv, &e);
+    let mut stderr_file = tempfile::tempfile().map_err(io_error)?;
+    let mut child = build_command(argv)
         .stdout(Stdio::null())
-        .stderr(Stdio::null())
+        .stderr(stderr_file.try_clone().map_err(io_error)?)
         .spawn()
-        .map(Armed::holding)
-        .map_err(|e| spawn_error(argv, &e))
+        .map_err(io_error)?;
+
+    let started_at = Instant::now();
+    while started_at.elapsed() < REFUSAL_WINDOW {
+        // An error here leaves the child's fate unknown; keep holding it.
+        let Ok(Some(status)) = child.try_wait() else {
+            std::thread::sleep(Duration::from_millis(20));
+            continue;
+        };
+        if status.success() {
+            break;
+        }
+        let mut stderr = Vec::new();
+        // A stderr that cannot be read back is reported as empty: the exit
+        // status alone already says that nothing was scheduled.
+        let _ = stderr_file
+            .rewind()
+            .and_then(|()| stderr_file.read_to_end(&mut stderr));
+        return Err(failure(platform, argv, status, &stderr));
+    }
+    Ok(Armed::holding(child))
 }
 
 impl ShutdownBackend for SystemBackend {
@@ -96,7 +165,7 @@ impl ShutdownBackend for SystemBackend {
 
     fn schedule(&mut self, plan: &Plan) -> Result<Armed, CommandError> {
         if self.platform() == Platform::MacOs {
-            return spawn_detached(&plan.argv);
+            return spawn_detached(self.platform(), &plan.argv);
         }
         run_and_classify(self.platform(), &plan.argv)?;
         Ok(Armed::os_held())
@@ -162,5 +231,69 @@ impl ShutdownBackend for SystemBackend {
                 Err(first_error)
             }
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn windows_runs_the_program_from_the_system_directory() {
+        let resolved = resolve_program(Platform::Windows, "shutdown", Some("C:/Windows".into()));
+        let expected: PathBuf = ["C:/Windows", "System32", "shutdown.exe"].iter().collect();
+        assert_eq!(resolved, expected.into_os_string());
+    }
+
+    #[test]
+    fn the_name_is_used_as_is_where_there_is_no_system_directory() {
+        for (platform, root) in [
+            (Platform::Linux, Some("C:/Windows".into())),
+            (Platform::MacOs, None),
+            (Platform::Windows, None),
+            (Platform::Windows, Some(OsString::new())),
+        ] {
+            assert_eq!(resolve_program(platform, "shutdown", root), "shutdown");
+        }
+    }
+
+    /// Only looks at the file. Running it is what no test may ever do.
+    #[cfg(windows)]
+    #[test]
+    fn the_resolved_program_exists_on_this_machine() {
+        let program = resolve_program(
+            Platform::Windows,
+            "shutdown",
+            std::env::var_os("SystemRoot"),
+        );
+        let path = PathBuf::from(program);
+        assert!(path.is_absolute() && path.is_file(), "{}", path.display());
+    }
+
+    #[cfg(unix)]
+    fn shell(script: &str) -> Vec<String> {
+        ["/bin/sh", "-c", script].map(String::from).to_vec()
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_detached_command_that_refuses_at_once_is_an_error() {
+        let argv = shell("echo 'shutdown: NOT super-user' >&2; exit 1");
+        let error = spawn_detached(Platform::MacOs, &argv).expect_err("the child refused");
+        assert_eq!(error.kind, ErrorKind::NotPermitted);
+        assert_eq!(error.status, Some(1));
+        assert!(error.stderr.contains("NOT super-user"), "{error}");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_detached_command_that_keeps_running_is_held() {
+        let armed = spawn_detached(Platform::MacOs, &shell("exec sleep 60")).expect("still there");
+        let mut child = armed
+            .into_child()
+            .expect("the child is what holds the deadline");
+        assert!(child.try_wait().expect("query the child").is_none());
+        child.kill().expect("stop the stand-in");
+        child.wait().expect("reap the stand-in");
     }
 }
