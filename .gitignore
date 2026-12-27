@@ -1,1 +1,33 @@
-/target
+# --- Environment / secrets ---
+.env
+.env.*
+!.env.example
+*.pem
+*.key
+
+# --- Rust ---
+target/
+**/*.rs.bk
+
+# --- Written by the CI test step ---
+/test-output.txt
+
+# --- Project-scoped tool binaries ---
+.tools/
+
+# --- Claude Code (personal, non-shared settings) ---
+.claude/settings.local.json
+
+# --- OS ---
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# --- Editors ---
+.idea/
+.vscode/*
+!.vscode/extensions.json
+!.vscode/settings.json
+*.swp
+*.swo
+*~

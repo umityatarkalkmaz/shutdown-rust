@@ -1,0 +1,20 @@
+# Normalize line endings: LF in the repository and in working trees on every OS,
+# so formatters and diffs behave the same on Windows and Linux.
+* text=auto eol=lf
+
+# Windows-only scripts keep CRLF so cmd.exe runs them correctly.
+*.bat text eol=crlf
+*.cmd text eol=crlf
+
+# Binary files: never touch line endings or try to diff.
+*.png binary
+*.jpg binary
+*.jpeg binary
+*.gif binary
+*.webp binary
+*.ico binary
+*.pdf binary
+*.zip binary
+*.jar binary
+*.woff binary
+*.woff2 binary
