@@ -201,6 +201,10 @@ pub struct Plan {
 pub fn plan_schedule<Tz: TimeZone>(_platform: Platform, _delay: Delay, _now: DateTime<Tz>) -> Plan ;
 
 /// The command that powers the machine off immediately.
+///
+/// Windows closes programs by force on its own when the time-out is above
+/// zero, so [`plan_schedule`] needs no `/f`. At zero it does not, and a program
+/// with unsaved work could block the shutdown, so `/f` is given here.
 pub fn plan_immediate(_platform: Platform) -> Vec<String> ;
 
 /// The second route to an immediate shutdown, where the platform has one.

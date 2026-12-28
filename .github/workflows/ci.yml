@@ -55,11 +55,11 @@ jobs:
         # "0 passed", which is how an untested tree got released once before.
         include:
           - os: ubuntu-latest
-            min_tests: 89
+            min_tests: 91
           - os: windows-latest
-            min_tests: 79
+            min_tests: 81
           - os: macos-latest
-            min_tests: 89
+            min_tests: 91
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
 

@@ -131,6 +131,28 @@ fn clicking_schedule_opens_confirmation_dialog_and_arms_nothing() {
     );
 }
 
+/// SPEC.md section 12, "Confirmation dialog": the scheduled shutdown closes
+/// open programs without asking them, on every platform, so the dialog says so
+/// while there is still time to save.
+#[test]
+fn confirmation_dialog_warns_that_unsaved_work_will_be_lost() {
+    const WARNING: &str = "Open programs will be closed by force. Unsaved work will be lost.";
+
+    for platform in [Platform::Windows, Platform::Linux, Platform::MacOs] {
+        let now = Rc::new(Cell::new(Local::now()));
+        let mut harness = build_harness(FakeBackend::new(platform), now);
+
+        assert!(harness.query_by_label(WARNING).is_none());
+        click(&mut harness, "15m");
+        click(&mut harness, "Schedule Shutdown");
+
+        assert!(
+            harness.query_by_label(WARNING).is_some(),
+            "the confirmation dialog does not warn about unsaved work on {platform:?}"
+        );
+    }
+}
+
 /// SPEC.md section 12: confirming with Yes is what actually arms the
 /// shutdown. This checks the plan that reaches the backend carries the exact
 /// delay the 30m preset put in the duration fields (SPEC.md section 4), by

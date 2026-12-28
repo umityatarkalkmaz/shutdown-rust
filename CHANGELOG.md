@@ -20,6 +20,8 @@ Releases before this file existed are listed on the
 - The shutdown happens at the time shown in the confirmation dialog, however long the dialog
   was left open.
 - Closing the window during the in-app timer no longer claims that the shutdown will proceed.
+- Windows: a program with unsaved work no longer blocks the in-app timer's shutdown. It is
+  closed by force, as Windows already does for the shutdowns it schedules itself.
 - "Cancel Shutdown" is disabled while the computer is shutting down.
 
 ### Security
@@ -29,4 +31,6 @@ Releases before this file existed are listed on the
 
 ### Changed
 
+- The confirmation dialog warns that open programs are closed by force and unsaved work is
+  lost.
 - Building from source needs Rust 1.99.
