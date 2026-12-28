@@ -154,12 +154,17 @@ fn round_up_to_minute(at: DateTime<FixedOffset>) -> DateTime<FixedOffset> {
 }
 
 /// The command that powers the machine off immediately.
+///
+/// Windows closes programs by force on its own when the time-out is above
+/// zero, so [`plan_schedule`] needs no `/f`. At zero it does not, and a program
+/// with unsaved work could block the shutdown, so `/f` is given here.
 #[must_use]
 pub fn plan_immediate(platform: Platform) -> Vec<String> {
     match platform {
         Platform::Windows => vec![
             "shutdown".to_string(),
             "/s".to_string(),
+            "/f".to_string(),
             "/t".to_string(),
             "0".to_string(),
         ],

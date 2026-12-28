@@ -151,7 +151,8 @@ Windows accepts seconds directly, so `effective_at == requested_at`.
 ### Windows
 
 - **Schedule**: `shutdown /s /t <seconds>` where `<seconds>` is the requested duration. The command returns immediately; the system holds the timer in the background.
-- **Immediate shutdown**: `shutdown /s /t 0`.
+- **Immediate shutdown**: `shutdown /s /f /t 0`.
+- **Open programs**: closed by force in both cases, and unsaved work is lost. Windows implies `/f` when the time-out is greater than 0, so the schedule command does not name it. At 0 it is not implied, so the immediate command does.
 - **Cancel**: `shutdown /a`.
 - **Console suppression**: The console window is suppressed (equivalent to `CREATE_NO_WINDOW` flag).
 - **Effective time**: `effective_at == requested_at`.
@@ -326,7 +327,7 @@ What entering this state *does* differs by how the shutdown was armed:
   acts on it without further involvement from the application.
 - **Fallback timer**: unless the deadline was missed by more than 120 seconds
   (section 10), the port runs the immediate-shutdown command now
-  (`shutdown /s /t 0` on Windows, `shutdown -h now` on Linux and macOS). This is
+  (`shutdown /s /f /t 0` on Windows, `shutdown -h now` on Linux and macOS). This is
   the moment the fallback either works or does not, and its result must be
   surfaced either way -- see section 10.
 
@@ -350,6 +351,7 @@ What entering this state *does* differs by how the shutdown was armed:
 A confirmation dialog precedes every transition from idle to armed. The dialog displays:
 - The **requested** time (what the user asked for).
 - The **effective** time (what the OS will actually do). This line is shown only if `effective_at` differs from `requested_at`.
+- The warning "Open programs will be closed by force. Unsaved work will be lost." It is shown on every platform: Windows forces programs closed (section 7), and `shutdown` on Linux and macOS ends them without asking.
 - Two buttons: "Yes" and "No", with "No" as the default.
 
 This allows the user to confirm what will actually happen, not what they typed.
@@ -385,11 +387,12 @@ code turns the test that clicks it red.
 | Schedule button | `Schedule Shutdown` |
 | Cancel button | `Cancel Shutdown` |
 | Confirmation dialog heading | `Confirm Shutdown` |
+| Confirmation dialog warning | `Open programs will be closed by force. Unsaved work will be lost.` |
 | Confirmation dialog buttons | `Yes`, `No` |
 | Close-while-armed buttons | `Close anyway`, `Keep window open` |
 
 All of these carry over from the Python original unchanged, except the
-close-while-armed dialog, which the original does not have at all -- it closes
+confirmation dialog's warning, which is new, and the close-while-armed dialog, which the original does not have at all -- it closes
 without warning while a shutdown stays scheduled.
 
 The status line reads one of the strings given per state above. One of them is
@@ -444,6 +447,8 @@ The following defects in the Python original are corrected in the port:
 11. **The validator's type check does not check types**: `_validate_seconds` rejects anything that is not `int` or `float`, then calls `int()` on what survives. A float is silently truncated -- `3.7` schedules 3 seconds -- and because `bool` is a subclass of `int` in Python, `True` passes the check and schedules 1 second. Both are recorded in the fixtures. In the port the requested delay is an integer number of seconds by type, so neither input can be expressed and the check has nothing to be wrong about.
 
 12. **The `1h` preset schedules 59 minutes**: `set_preset` (`gui.py:136`) calls `self.minutes.setValue(minutes)` with the raw preset value, but the minutes spinner is `setRange(0, 59)` (`gui.py:86`). Qt clamps silently, so `set_preset(60)` leaves 59 in the field and the `1h` button schedules 59 minutes. Nothing reports the change: the spinner shows 59, and a user who does not look reads "1h" off the button they pressed. The port normalises a preset into hours and minutes before storing it, so `1h` is one hour and zero minutes and no field is ever asked to hold a value it cannot. Found by the UI tests, not by reading the source -- the port initially reproduced the defect exactly, for exactly the same reason.
+
+13. **Immediate shutdown on Windows can be blocked**: The Python code runs `shutdown /s /t 0`. Windows only implies `/f` for a time-out greater than 0, so here a program with unsaved work can hold the shutdown up, while a scheduled one closes it. The port adds `/f`, so the in-app timer behaves like the system's own timer.
 
 ---
 

@@ -84,17 +84,13 @@ fn plan_schedule_linux_argv_matches_recorded_python_behaviour() {
 }
 
 /// `trigger_immediate_shutdown.json`: the immediate-shutdown argv is
-/// identical across the port and the original for all three platforms --
+/// identical across the port and the original on both Unix platforms --
 /// including Darwin, where the *scheduling* rounding differs but the
-/// immediate command (`shutdown -h now`) does not.
+/// immediate command (`shutdown -h now`) does not. Windows is the next test.
 #[test]
-fn plan_immediate_matches_recorded_python_behaviour_for_every_platform() {
+fn plan_immediate_matches_recorded_python_behaviour_on_unix() {
     let fixtures = load_fixture("trigger_immediate_shutdown.json");
     let cases = [
-        (
-            Platform::Windows,
-            "trigger_immediate_shutdown_Windows_fake_exit0",
-        ),
         (
             Platform::Linux,
             "trigger_immediate_shutdown_Linux_fake_exit0",
@@ -112,6 +108,22 @@ fn plan_immediate_matches_recorded_python_behaviour_for_every_platform() {
 
         assert_argv_tail_matches(&argv, &expected);
     }
+}
+
+/// SPEC.md deviation 13: Windows closes open programs by force when the
+/// time-out is above zero, and does not when it is zero. The original leaves
+/// `/f` out of the zero case, so a program with unsaved work can block the
+/// in-app timer's shutdown. The port adds `/f` and changes nothing else.
+#[test]
+fn plan_immediate_forces_programs_closed_on_windows_unlike_the_original() {
+    let fixtures = load_fixture("trigger_immediate_shutdown.json");
+    let case = scenario(&fixtures, "trigger_immediate_shutdown_Windows_fake_exit0");
+    let recorded = recorded_argv(case, "fake_shutdown_argv_lines");
+    assert_eq!(recorded, ["/s", "/t", "0"]);
+
+    let argv = plan_immediate(Platform::Windows);
+
+    assert_eq!(argv, ["shutdown", "/s", "/f", "/t", "0"]);
 }
 
 /// `cancel_shutdown.json`: Windows and Linux cancellation commands are

@@ -18,6 +18,11 @@ use crate::theme;
 /// the real clock would be asserting whatever second it happened to run in.
 pub type Clock = Box<dyn Fn() -> DateTime<Local>>;
 
+/// Shown in the confirmation dialog on every platform: Windows forces programs
+/// closed, and `shutdown` on Linux and macOS ends them without asking.
+const UNSAVED_WORK_WARNING: &str =
+    "Open programs will be closed by force. Unsaved work will be lost.";
+
 /// Window title, fixed size and startup, all pinned per docs/SPEC.md section
 /// 12's "Theme and layout".
 ///
@@ -217,6 +222,7 @@ impl<B: ShutdownBackend> GuiApp<B> {
                         .format("%H:%M:%S")
                 ));
             }
+            ui.label(UNSAVED_WORK_WARNING);
             ui.horizontal(|ui| {
                 // "No" is the default per SPEC.md; drawn first so it is the
                 // one a keyboard user reaches first, and it is what a click
