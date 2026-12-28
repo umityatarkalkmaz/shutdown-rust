@@ -225,7 +225,10 @@ impl<B: ShutdownBackend> GuiApp<B> {
                 let yes = ui.button("Yes");
                 if yes.clicked() {
                     let now = (self.clock)();
-                    self.timer.confirm(&pending, now);
+                    match self.timer.refresh(&pending, now) {
+                        Ok(pending) => self.timer.confirm(&pending, now),
+                        Err(err) => self.validation_error = Some(err.to_string()),
+                    }
                     self.pending_confirmation = None;
                 } else if no.clicked() {
                     self.pending_confirmation = None;
@@ -331,7 +334,10 @@ impl<B: ShutdownBackend + 'static> eframe::App for GuiApp<B> {
                     }
                 }
                 if ui
-                    .add_enabled(self.timer.is_locked(), egui::Button::new("Cancel Shutdown"))
+                    .add_enabled(
+                        self.timer.can_cancel(),
+                        egui::Button::new("Cancel Shutdown"),
+                    )
                     .clicked()
                 {
                     let _ = self.timer.cancel(now);

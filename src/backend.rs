@@ -208,6 +208,10 @@ pub enum ErrorKind {
     /// exit code 5 and is reliable; on Unix it is a guess made from stderr
     /// text, so nothing may branch on it -- see [`classify`].
     NotPermitted,
+    /// Windows already holds a scheduled shutdown and takes no second one. It
+    /// has an exit code of its own, so this is reliable. Only Windows reports
+    /// it: on Linux a new schedule replaces the earlier one.
+    AlreadyScheduled,
     /// No `shutdown` program exists. Comes from the spawn failing, so it is
     /// reliable everywhere.
     CommandNotFound,
@@ -224,11 +228,11 @@ pub struct CommandError {
     pub stderr: String,
 }
 
-/// Decides between [`ErrorKind::NotPermitted`] and [`ErrorKind::CommandFailed`]
-/// for a command that ran and failed.
+/// Tells [`ErrorKind::NotPermitted`], [`ErrorKind::AlreadyScheduled`] and
+/// [`ErrorKind::CommandFailed`] apart for a command that ran and failed.
 ///
-/// Windows gives a real answer: exit code 5 is `ERROR_ACCESS_DENIED`. Unix does
-/// not, so this matches known stderr text, which is locale-sensitive and will
+/// Windows gives real answers: exit code 5 is `ERROR_ACCESS_DENIED` and 1190 is
+/// `ERROR_SHUTDOWN_IS_SCHEDULED`. Unix does not, so this matches known stderr text, which is locale-sensitive and will
 /// come back wrong on a machine that is not running in English. That is
 /// tolerable only because the result changes what the user is told and never
 /// what the program does; see docs/SPEC.md section 8.
@@ -237,10 +241,14 @@ pub struct CommandError {
 /// without provoking a real permission failure.
 #[must_use]
 pub fn classify(platform: Platform, status: Option<i32>, stderr: &str) -> ErrorKind {
-    // Windows's exit code 5 (ERROR_ACCESS_DENIED) is a genuine signal, unlike
-    // the stderr substrings below.
-    if platform == Platform::Windows && status == Some(5) {
-        return ErrorKind::NotPermitted;
+    // Windows's exit codes are genuine signals, unlike the stderr substrings
+    // below.
+    if platform == Platform::Windows {
+        return match status {
+            Some(5) => ErrorKind::NotPermitted,
+            Some(1190) => ErrorKind::AlreadyScheduled,
+            _ => ErrorKind::CommandFailed,
+        };
     }
 
     let not_permitted_substrings: &[&str] = match platform {

@@ -26,7 +26,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT, Queryable};
 
 use common::FakeBackend;
-use shutdown_timer::backend::{Armed, CommandError, ErrorKind, Platform};
+use shutdown_timer::backend::{Armed, CommandError, ErrorKind, Platform, classify};
 use shutdown_timer::ui::{GuiApp, install_theme};
 
 /// Fixed window size per SPEC.md section 12, "Theme and layout": "Window
@@ -674,4 +674,183 @@ fn each_preset_schedules_exactly_the_duration_on_its_label() {
             "the {label} preset did not schedule {expected}"
         );
     }
+}
+
+// ------------------------------------------------ a shutdown already scheduled
+
+/// What Windows answers when a shutdown is already pending: exit code 1190,
+/// `ERROR_SHUTDOWN_IS_SCHEDULED`. The usual way to get there is to schedule,
+/// close the window, and open it again.
+fn already_scheduled_error() -> CommandError {
+    let stderr = "A system shutdown has already been scheduled.(1190)";
+    CommandError {
+        kind: classify(Platform::Windows, Some(1190), stderr),
+        argv: vec!["shutdown".into(), "/s".into(), "/t".into(), "900".into()],
+        status: Some(1190),
+        stderr: stderr.to_string(),
+    }
+}
+
+/// SPEC.md section 12, "A shutdown is already scheduled". The window used to
+/// start its own timer here, and cancelling that timer said "Ready to
+/// schedule" while the earlier shutdown was still pending.
+#[test]
+fn cancelling_after_an_already_scheduled_refusal_calls_off_the_earlier_shutdown() {
+    let now = Rc::new(Cell::new(Local::now()));
+    let backend = FakeBackend::new(Platform::Windows);
+    let probe = backend.clone();
+    probe.push_schedule_result(Err(already_scheduled_error()));
+    let mut harness = build_harness(backend, now.clone());
+
+    arm_with_preset(&mut harness, "15m");
+
+    assert!(
+        harness
+            .query_by_label("Another shutdown is already scheduled. Cancel it first.")
+            .is_some()
+    );
+    assert!(
+        harness.query_by_label("--:--:--").is_some(),
+        "no timer of our own may start: we do not know the earlier deadline"
+    );
+
+    probe.push_cancel_result(Ok(()));
+    click(&mut harness, "Cancel Shutdown");
+
+    assert_eq!(probe.cancel_call_count(), 1);
+    assert!(harness.query_by_label("Ready to schedule").is_some());
+    assert!(
+        harness
+            .get_by_label("Cancel Shutdown")
+            .accesskit_node()
+            .is_disabled(),
+        "nothing is left to cancel"
+    );
+}
+
+/// If the earlier shutdown cannot be called off, the window must keep saying
+/// that it is there, and must not lock the user out of trying again.
+#[test]
+fn a_failed_cancel_of_an_earlier_shutdown_keeps_the_warning() {
+    let now = Rc::new(Cell::new(Local::now()));
+    let backend = FakeBackend::new(Platform::Windows);
+    let probe = backend.clone();
+    probe.push_schedule_result(Err(already_scheduled_error()));
+    probe.push_cancel_result(Err(command_failed_error("Access is denied.(5)")));
+    let mut harness = build_harness(backend, now.clone());
+
+    arm_with_preset(&mut harness, "15m");
+    click(&mut harness, "Cancel Shutdown");
+
+    assert!(
+        harness
+            .query_by_label("Another shutdown is already scheduled. Cancel it first.")
+            .is_some()
+    );
+    assert!(
+        harness
+            .query_by_label_contains("Access is denied.(5)")
+            .is_some()
+    );
+    for label in ["Schedule Shutdown", "Cancel Shutdown"] {
+        assert!(
+            !harness.get_by_label(label).accesskit_node().is_disabled(),
+            "{label} must stay enabled"
+        );
+    }
+}
+
+/// The earlier shutdown may be gone by the time the user tries again.
+#[test]
+fn scheduling_again_after_an_already_scheduled_refusal_arms_normally() {
+    let now = Rc::new(Cell::new(Local::now()));
+    let backend = FakeBackend::new(Platform::Windows);
+    let probe = backend.clone();
+    probe.push_schedule_result(Err(already_scheduled_error()));
+    probe.push_schedule_result(Ok(Armed::os_held()));
+    let mut harness = build_harness(backend, now.clone());
+
+    arm_with_preset(&mut harness, "15m");
+    arm_with_preset(&mut harness, "15m");
+
+    assert!(
+        harness
+            .query_by_label("System Shutdown Scheduled")
+            .is_some()
+    );
+    assert!(harness.query_by_label_contains("1190").is_none());
+}
+
+// ------------------------------------------- the confirmation dialog left open
+
+/// The plan is built when the dialog opens, but its command counts from the
+/// moment it runs. Left open for five minutes, "shut down at 23:00" used to
+/// tell the operating system 23:05 while the countdown ended at 23:00.
+#[test]
+fn a_dialog_left_open_still_schedules_the_time_it_shows() {
+    let opened_at = Local::now();
+    let now = Rc::new(Cell::new(opened_at));
+    let backend = FakeBackend::new(Platform::Windows);
+    let probe = backend.clone();
+    probe.push_schedule_result(Ok(Armed::os_held()));
+    let mut harness = build_harness(backend, now.clone());
+
+    click(&mut harness, "15m");
+    click(&mut harness, "Schedule Shutdown");
+    now.set(opened_at + ChronoDuration::minutes(5));
+    click(&mut harness, "Yes");
+
+    let plan = probe.last_scheduled_plan();
+    assert_eq!(plan.argv, ["shutdown", "/s", "/t", "600"]);
+    assert_eq!(
+        plan.effective_at.with_timezone(&Local),
+        opened_at + ChronoDuration::minutes(15)
+    );
+    assert!(harness.query_by_label("00:10:00").is_some());
+}
+
+/// Once the shown time has passed there is nothing left to schedule. On macOS
+/// the stale command would name a minute that comes around again tomorrow.
+#[test]
+fn a_dialog_left_open_past_its_own_time_schedules_nothing() {
+    let opened_at = Local::now();
+    let now = Rc::new(Cell::new(opened_at));
+    let backend = FakeBackend::new(Platform::MacOs);
+    let probe = backend.clone();
+    let mut harness = build_harness(backend, now.clone());
+
+    click(&mut harness, "15m");
+    click(&mut harness, "Schedule Shutdown");
+    now.set(opened_at + ChronoDuration::minutes(16));
+    // No result is queued, so a call to the backend would panic.
+    click(&mut harness, "Yes");
+
+    assert_eq!(probe.schedule_call_count(), 0);
+    assert!(
+        harness
+            .query_by_label("Please set a time in the future.")
+            .is_some()
+    );
+}
+
+/// SPEC.md section 12, "Firing state": "The cancel button is disabled."
+#[test]
+fn the_cancel_button_is_disabled_while_shutting_down() {
+    let started_at = Local::now();
+    let now = Rc::new(Cell::new(started_at));
+    let backend = FakeBackend::new(Platform::Windows);
+    backend.push_schedule_result(Ok(Armed::os_held()));
+    let mut harness = build_harness(backend, now.clone());
+
+    arm_with_preset(&mut harness, "15m");
+    now.set(started_at + ChronoDuration::minutes(15) + ChronoDuration::seconds(5));
+    harness.run_steps(3);
+
+    assert!(harness.query_by_label("Shutting down...").is_some());
+    assert!(
+        harness
+            .get_by_label("Cancel Shutdown")
+            .accesskit_node()
+            .is_disabled()
+    );
 }

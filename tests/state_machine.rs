@@ -494,7 +494,7 @@ fn close_action_while_armed_asks_for_confirmation() {
     timer.confirm(&pending, now);
 
     match timer.close_action() {
-        CloseAction::Confirm { message } => assert!(!message.is_empty()),
+        CloseAction::Confirm { message } => assert_ne!(message, ""),
         CloseAction::Close => {
             panic!("closing while armed must ask for confirmation, not close silently")
         }
@@ -529,5 +529,71 @@ fn close_action_on_macos_names_the_real_pid() {
             );
         }
         CloseAction::Close => panic!("closing while armed must ask for confirmation"),
+    }
+}
+
+/// SPEC.md section 10: a fallback deadline that passed while nothing could run
+/// (the machine was asleep) is over. Without this rule the first frame after
+/// resume powers the machine off, hours late and without a warning.
+#[test]
+fn a_fallback_deadline_missed_by_more_than_the_grace_period_never_shuts_down() {
+    let backend = FakeBackend::new(Platform::Windows);
+    let inspector = backend.clone();
+    let now = Local::now();
+    let pending = make_pending(now, 1800, Duration::seconds(1800));
+    inspector.push_schedule_result(Err(command_failed_error()));
+
+    let mut timer = Timer::new(backend);
+    timer.confirm(&pending, now);
+    timer.tick(now + Duration::hours(9));
+
+    assert_eq!(inspector.immediate_call_count(), 0);
+    assert!(matches!(timer.status(), Status::Idle));
+    assert_eq!(timer.status_line(), "Shutdown did not occur.");
+    let error = timer
+        .error_line()
+        .expect("the user must be told why nothing happened");
+    assert!(error.contains("skipped"), "{error}");
+}
+
+/// The other side of the same rule: a late frame, or a short sleep, inside the
+/// grace period still shuts down.
+#[test]
+fn a_fallback_deadline_missed_by_less_than_the_grace_period_still_shuts_down() {
+    let backend = FakeBackend::new(Platform::Windows);
+    let inspector = backend.clone();
+    let now = Local::now();
+    let pending = make_pending(now, 1800, Duration::seconds(1800));
+    inspector.push_schedule_result(Err(command_failed_error()));
+    inspector.push_immediate_result(Ok(()));
+
+    let mut timer = Timer::new(backend);
+    timer.confirm(&pending, now);
+    timer.tick(now + Duration::seconds(1800 + 120));
+
+    assert_eq!(inspector.immediate_call_count(), 1);
+}
+
+/// SPEC.md section 12, "Window close while armed": the fallback timer lives in
+/// this window. Saying "the shutdown will proceed" there is the opposite of
+/// what happens.
+#[test]
+fn closing_during_a_fallback_timer_says_that_the_shutdown_will_not_happen() {
+    for platform in [Platform::Windows, Platform::Linux, Platform::MacOs] {
+        let backend = FakeBackend::new(platform);
+        let inspector = backend.clone();
+        let now = Local::now();
+        inspector.push_schedule_result(Err(command_failed_error()));
+
+        let mut timer = Timer::new(backend);
+        timer.confirm(&make_pending(now, 30, Duration::seconds(60)), now);
+
+        match timer.close_action() {
+            CloseAction::Confirm { message } => {
+                assert!(message.contains("will not shut down"), "{message}");
+                assert!(!message.contains("will proceed"), "{message}");
+            }
+            CloseAction::Close => panic!("closing drops the timer, so it must be confirmed"),
+        }
     }
 }

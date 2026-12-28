@@ -75,9 +75,11 @@ impl Pending {
 pub enum CloseAction {
     /// Nothing is armed; just close.
     Close,
-    /// A shutdown is pending and will happen whether this window is open or
-    /// not. The message names how to call it off from a terminal, with the
-    /// real process id on the platform where that is what cancelling means.
+    /// Something is armed and the message says what closing does to it. A
+    /// shutdown the operating system holds will happen anyway, so the message
+    /// names how to call it off from a terminal, with the real process id on
+    /// the platform where that is what cancelling means. The in-app timer ends
+    /// with the window, so nothing will happen.
     Confirm { message: String },
 }
 
@@ -89,6 +91,15 @@ pub enum CloseAction {
 /// distinction has to live somewhere.
 const READY_MESSAGE: &str = "Ready to schedule";
 const SHUTDOWN_DID_NOT_OCCUR_MESSAGE: &str = "Shutdown did not occur.";
+const ALREADY_SCHEDULED_MESSAGE: &str = "Another shutdown is already scheduled. Cancel it first.";
+
+/// How long after its deadline a shutdown may still be on its way.
+///
+/// Past this, the operating system's shutdown plainly did not happen, and the
+/// in-app timer must not start one: the usual reason for being this late is
+/// that the machine was asleep, and powering it off right after the user woke
+/// it is not what they asked for hours ago.
+const GRACE_SECONDS: i64 = 120;
 
 pub struct Timer<B: ShutdownBackend> {
     backend: B,
@@ -102,6 +113,10 @@ pub struct Timer<B: ShutdownBackend> {
     /// replaces it. Never cleared silently by a transition that did not fix it.
     error: Option<String>,
     idle_message: &'static str,
+    /// The operating system holds a shutdown this timer did not set, usually
+    /// one set before the window was closed and reopened. Its deadline is
+    /// unknown, so there is nothing to count down, but it can be called off.
+    has_foreign_shutdown: bool,
 }
 
 impl<B: ShutdownBackend> Timer<B> {
@@ -121,6 +136,7 @@ impl<B: ShutdownBackend> Timer<B> {
             status: Status::Idle,
             error: None,
             idle_message: READY_MESSAGE,
+            has_foreign_shutdown: false,
         }
     }
 
@@ -201,13 +217,36 @@ impl<B: ShutdownBackend> Timer<B> {
         Ok(Pending { plan, delay })
     }
 
+    /// Rebuilds `pending` for the moment the user actually confirms it.
+    ///
+    /// Commands on Windows and Linux count from when they run, not from when
+    /// the dialog opened. The time shown in the dialog is what the user agreed
+    /// to, so that instant stays and the delay shrinks.
+    ///
+    /// # Errors
+    ///
+    /// Returns [`RequestError::NotInFuture`] when the time shown has passed
+    /// while the dialog was open.
+    pub fn refresh(
+        &self,
+        pending: &Pending,
+        now: DateTime<Local>,
+    ) -> Result<Pending, RequestError> {
+        let left = pending.plan.requested_at.with_timezone(&Local) - now;
+        // Rounded up, never down: see docs/SPEC.md section 6.
+        let seconds = (left + Duration::milliseconds(999)).num_seconds();
+        let delay = Delay::new(u64::try_from(seconds).unwrap_or(0))?;
+        let plan = backend::plan_schedule(self.backend.platform(), delay, &now);
+        Ok(Pending { plan, delay })
+    }
+
     /// Arms the shutdown the user confirmed.
     ///
     /// On success the state becomes [`Status::Armed`] with [`Held::Os`]. When
     /// the command fails in a way that retrying could fix, the state still
     /// becomes armed but with [`Held::Fallback`] carrying the real error; when
-    /// there is nothing to retry -- no `shutdown` program at all -- it stays
-    /// idle and reports.
+    /// there is nothing to retry -- no `shutdown` program at all, or a shutdown
+    /// that is already scheduled -- it stays idle and reports.
     ///
     /// The original makes no such distinction: whatever went wrong, it starts
     /// its in-app timer for the delay the user asked for and tells them it is
@@ -225,6 +264,7 @@ impl<B: ShutdownBackend> Timer<B> {
                 );
                 self.error = None;
                 self.idle_message = READY_MESSAGE;
+                self.has_foreign_shutdown = false;
                 self.status = Status::Armed {
                     held: Held::Os,
                     deadline: pending.plan.effective_at.with_timezone(&Local),
@@ -235,9 +275,10 @@ impl<B: ShutdownBackend> Timer<B> {
         }
     }
 
-    /// The two ways `confirm` can fail: a fallback timer for anything retrying
-    /// could plausibly fix, and staying idle for the one thing it cannot --
-    /// there being no `shutdown` program to retry at all.
+    /// The ways `confirm` can fail: a fallback timer for anything retrying
+    /// could plausibly fix, and staying idle for what it cannot -- there being
+    /// no `shutdown` program at all, or the machine already being due to shut
+    /// down at some other time.
     fn arm_from_failure(&mut self, err: &CommandError, delay: Delay, now: DateTime<Local>) {
         log::error!(
             "Scheduling failed: kind={:?} status={:?} stderr={}",
@@ -246,8 +287,14 @@ impl<B: ShutdownBackend> Timer<B> {
             err.stderr
         );
         let message = err.to_string();
+        self.has_foreign_shutdown = err.kind == ErrorKind::AlreadyScheduled;
 
         match err.kind {
+            ErrorKind::AlreadyScheduled => {
+                self.error = Some(message);
+                self.idle_message = ALREADY_SCHEDULED_MESSAGE;
+                self.status = Status::Idle;
+            }
             ErrorKind::CommandNotFound => {
                 self.error = Some(message);
                 self.idle_message = READY_MESSAGE;
@@ -330,12 +377,37 @@ impl<B: ShutdownBackend> Timer<B> {
                     Err(err)
                 }
             },
+            Status::Idle if self.has_foreign_shutdown => self.cancel_foreign_shutdown(),
             other => {
                 // Idle or Firing: the cancel button is disabled in both, so
                 // this should be unreachable from the UI, but must not panic
                 // if it is somehow called anyway.
                 self.status = other;
                 Ok(())
+            }
+        }
+    }
+
+    /// Calls off the shutdown that made the operating system refuse ours. On
+    /// failure the warning stays, and so does the chance to try again.
+    fn cancel_foreign_shutdown(&mut self) -> Result<(), CommandError> {
+        match self.backend.cancel(Armed::os_held()) {
+            Ok(()) => {
+                log::info!("Cancellation succeeded");
+                self.error = None;
+                self.idle_message = READY_MESSAGE;
+                self.has_foreign_shutdown = false;
+                Ok(())
+            }
+            Err(err) => {
+                log::error!(
+                    "Cancellation failed: kind={:?} status={:?} stderr={}",
+                    err.kind,
+                    err.status,
+                    err.stderr
+                );
+                self.error = Some(err.to_string());
+                Err(err)
             }
         }
     }
@@ -365,6 +437,14 @@ impl<B: ShutdownBackend> Timer<B> {
                     }
                     let error = match &held {
                         Held::Os => None,
+                        Held::Fallback { .. } if (now - deadline).num_seconds() > GRACE_SECONDS => {
+                            log::warn!("Fallback shutdown skipped: deadline {deadline} missed");
+                            Some(format!(
+                                "The time set for the in-app timer ({}) passed while the timer \
+                                 could not run, so the shutdown was skipped.",
+                                deadline.format("%H:%M:%S")
+                            ))
+                        }
                         Held::Fallback { .. } => match self.backend.immediate() {
                             Ok(()) => None,
                             Err(err) => {
@@ -392,7 +472,7 @@ impl<B: ShutdownBackend> Timer<B> {
                     error,
                 } => {
                     let elapsed_seconds = (now - deadline).num_seconds();
-                    if elapsed_seconds > 120 {
+                    if elapsed_seconds > GRACE_SECONDS {
                         log::error!(
                             "Shutdown did not occur: {elapsed_seconds}s elapsed since effective_at"
                         );
@@ -471,9 +551,27 @@ impl<B: ShutdownBackend> Timer<B> {
         !matches!(self.status, Status::Idle)
     }
 
+    /// True while there is a pending shutdown that [`Timer::cancel`] can call
+    /// off: this timer's own, or one the operating system already held.
+    pub fn can_cancel(&self) -> bool {
+        match self.status {
+            Status::Armed { .. } => true,
+            Status::Idle => self.has_foreign_shutdown,
+            Status::Firing { .. } => false,
+        }
+    }
+
     pub fn close_action(&self) -> CloseAction {
         match &self.status {
             Status::Idle | Status::Firing { .. } => CloseAction::Close,
+            Status::Armed {
+                held: Held::Fallback { .. },
+                ..
+            } => CloseAction::Confirm {
+                message: "The in-app timer stops when this window closes, and the computer will \
+                          not shut down. Close this window?"
+                    .to_string(),
+            },
             Status::Armed { armed, .. } => {
                 let message = match (self.backend.platform(), armed.pid()) {
                     (Platform::MacOs, Some(pid)) => format!(
